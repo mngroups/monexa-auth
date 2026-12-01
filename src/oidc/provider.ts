@@ -154,8 +154,15 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
         accountId,
         entities.Grant as OrgGrant
       );
+      // Read fresh on every issue (refresh included), so a rename shows up at once.
+      const [profile] = await db
+        .select({ name: users.name, username: users.username })
+        .from(users)
+        .where(eq(users.id, accountId));
       return {
         azp: (client as Client).clientId,
+        ...(profile && { name: profile.name }),
+        ...(profile?.username && { preferred_username: profile.username }),
         org_id: access.org.id,
         org_name: access.org.name,
         permissions: access.permissions,
