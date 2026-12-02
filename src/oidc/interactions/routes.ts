@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { errors } from "oidc-provider";
 import { z } from "zod";
+import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { resolveBrand } from "../../branding/resolve-brand.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { allowFormRedirect } from "./csp.js";
@@ -71,13 +72,17 @@ async function respond(
     // The forms' redirect chain ends at the app's (validated) redirect_uri.
     const target = interaction.params.redirect_uri as string | undefined;
     const brand = await resolveBrand(deps.db, interaction.params.org_hint);
+    const clientId = interaction.params.client_id;
+    const admin = clientId === deps.env.ADMIN_CLIENT_ID;
+    const showcase = admin ? null : await resolveShowcase(deps.db, clientId);
     return sendHtml(
       reply,
       outcome.status,
       renderView(outcome.view, {
         ...outcome.data,
         brand,
-        admin: interaction.params.client_id === deps.env.ADMIN_CLIENT_ID,
+        showcase,
+        admin,
       }),
       target
     );

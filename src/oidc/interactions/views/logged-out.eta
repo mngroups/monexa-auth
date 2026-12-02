@@ -1,2 +1,2 @@
-<% layout("./layout", { title: it.m.loggedOutTitle, brand: it.brand, admin: it.admin }) %>
+<% layout("./layout", { title: it.m.loggedOutTitle, brand: it.brand, admin: it.admin, showcase: it.showcase }) %>
 <p class="note"><%= it.m.loggedOut %></p>

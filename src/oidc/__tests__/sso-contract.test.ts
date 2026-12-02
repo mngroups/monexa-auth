@@ -18,10 +18,13 @@ import {
 import { testEnv } from "../../__tests__/helpers.js";
 import { buildApp } from "../../app.js";
 import { PNG } from "../../branding/__tests__/files.js";
+import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { upsertLogo } from "../../branding/logo.repository.js";
 import type { Db } from "../../db/client.js";
 import {
   activityLog,
+  appBranding,
+  appImages,
   apps as appsTable,
   memberships,
   oidcStore,
@@ -357,6 +360,46 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     await db.update(organizations).set({ isActive: true }).where(eq(organizations.id, orgA.id));
   });
 
+  it("brands the showcase by the login's client_id, and the admin console keeps the default", async () => {
+    const { app, user, kit } = await scenario();
+    const page = async (k: FastifyInstance) => {
+      const b = new Browser();
+      const { next } = await authorize(b, k);
+      return (await b.get(next)).text();
+    };
+    const plain = await page(kit);
+    expect(plain).toContain("Satu akun untuk semua layanan Monexa.");
+    expect(plain).toContain("Satu akun, semua aplikasi");
+    expect(plain).not.toContain("--sc-from");
+
+    await db.insert(appBranding).values({
+      appId: app.id,
+      headline: "Pantau proyek Anda",
+      colorFrom: "#005a6b",
+      colorTo: "#007a91",
+      updatedBy: user.id,
+    });
+    await db.insert(appImages).values({
+      appId: app.id,
+      kind: "preview",
+      content: PNG,
+      mime: "image/png",
+      size: PNG.length,
+      etag: "pv1",
+    });
+    const branded = await page(kit);
+    expect(branded).toContain("Pantau proyek Anda");
+    expect(branded).toContain('style="--sc-from:#005a6b;--sc-to:#007a91"');
+    expect(branded).toContain(`src="/branding/apps/${app.clientId}/preview?v=pv1"`);
+    expect(branded).not.toContain("Satu akun, semua aplikasi");
+
+    // An inactive app falls back to the default look.
+    expect(await resolveShowcase(db, app.clientId)).not.toBeNull();
+    await db.update(appsTable).set({ isActive: false }).where(eq(appsTable.id, app.id));
+    expect(await resolveShowcase(db, app.clientId)).toBeNull();
+    await db.update(appsTable).set({ isActive: true }).where(eq(appsTable.id, app.id));
+  });
+
   it("always shows the default org logo: the sign-in pages are light only", async () => {
     const { orgA, user, kit } = await scenario();
     const logo = { orgId: orgA.id, content: PNG, mime: "image/png", updatedBy: user.id };
@@ -590,7 +633,8 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
   });
 
   it("ends the central session through the kit's end_session_url", async () => {
-    const { orgA, kit } = await scenario();
+    const { app, orgA, kit } = await scenario();
+    await db.insert(appBranding).values({ appId: app.id, headline: "Headline keluar" });
     const loner = await seedUser(db, { passwordHash });
     await addMember(db, loner.id, orgA.id);
     const b = new Browser();

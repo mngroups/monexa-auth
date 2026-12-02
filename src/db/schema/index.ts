@@ -1,4 +1,5 @@
 export * from "./activity.js";
+export * from "./app-branding.js";
 export * from "./apps.js";
 export * from "./memberships.js";
 export * from "./oidc-store.js";
