@@ -755,7 +755,17 @@ button[aria-busy="true"] {
   .page {
     flex: 1;
     padding: 0 0 24px;
-    background: var(--card);
+    /* Transparent where the card's rounded corners overlap the header, white below. */
+    background: linear-gradient(transparent 28px, var(--card) 28px);
+  }
+  .card,
+  .card-wide {
+    flex: 1;
+  }
+  .caption {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 0 20px;
   }
   .shell {
     display: flex;
