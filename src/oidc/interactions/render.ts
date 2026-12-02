@@ -17,6 +17,7 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const ASSET_URLS = {
   theme: assetUrl("monexa-theme.css"),
   autoSubmit: assetUrl("auto-submit.js"),
+  signIn: assetUrl("sign-in.js"),
 };
 const eta = new Eta({ views: root, cache: true });
 

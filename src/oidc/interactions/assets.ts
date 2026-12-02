@@ -6,6 +6,7 @@ import type { FastifyInstance } from "fastify";
 const ASSETS: Record<string, string> = {
   "monexa-theme.css": "text/css; charset=utf-8",
   "auto-submit.js": "text/javascript; charset=utf-8",
+  "sign-in.js": "text/javascript; charset=utf-8",
 };
 
 const dir = new URL("../../../public-assets/", import.meta.url);

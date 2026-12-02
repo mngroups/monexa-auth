@@ -11,8 +11,11 @@
       <label for="password"><%= it.m.passwordLabel %></label>
       <a class="link-small" href="#lupa"><%= it.m.forgotPassword %></a>
     </div>
-    <input id="password" name="password" type="password" autocomplete="current-password" required>
+    <div class="password-wrap">
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="button" class="pw-toggle" data-password-toggle aria-controls="password" aria-pressed="false" aria-label="<%= it.m.showPassword %>" data-show="<%= it.m.showPassword %>" data-hide="<%= it.m.hidePassword %>" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>
+    </div>
   </div>
-  <button type="submit"><%= it.m.loginSubmit %></button>
+  <button type="submit" data-busy="<%= it.m.submitting %>"><%= it.m.loginSubmit %></button>
 </form>
 <p class="footer" id="lupa"><%= it.m.forgotPasswordHint %></p>
