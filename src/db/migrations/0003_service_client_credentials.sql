@@ -1,0 +1,2 @@
+ALTER TABLE "apps" DROP CONSTRAINT "apps_allowed_grants_check";--> statement-breakpoint
+ALTER TABLE "apps" ADD CONSTRAINT "apps_allowed_grants_check" CHECK ("apps"."allowed_grants" <@ ARRAY['password', 'authorization_code', 'client_credentials']::text[]);

@@ -34,6 +34,7 @@ import { interactionAssets } from "./oidc/interactions/assets.js";
 import { interactionRoutes } from "./oidc/interactions/routes.js";
 import { mountProvider, OIDC_PREFIX } from "./oidc/mount.js";
 import { createProvider } from "./oidc/provider.js";
+import { serviceRoutes } from "./service/provision.routes.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -146,6 +147,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(platformRoutes, { db: opts.db, env });
   if (env.CRON_SECRET) await app.register(cronRoutes, { db: opts.db, secret: env.CRON_SECRET });
   await app.register(orgAdminRoutes, { db: opts.db, env });
+  await app.register(serviceRoutes, { db: opts.db, env });
   if (env.ADMIN_CLIENT_SECRET) {
     await adminClientAuth(app, { env, clientSecret: env.ADMIN_CLIENT_SECRET });
   }

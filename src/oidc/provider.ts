@@ -7,6 +7,7 @@ import { resolveShowcase } from "../branding/app-branding.service.js";
 import type { Db } from "../db/client.js";
 import { users } from "../db/schema/index.js";
 import type { Env } from "../env.js";
+import { SERVICE_SCOPES } from "../service/scopes.js";
 import { createAdapter } from "./adapter.js";
 import {
   appClient,
@@ -69,7 +70,10 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
     // An app may name the org to sign in to; the interaction uses it when it is eligible.
     extraParams: ["org_hint"],
     interactions: { url: (_ctx, interaction) => `${INTERACTION_PREFIX}/${interaction.uid}` },
+    // `members:provision` is for service tokens (client_credentials); see src/service/guard.ts.
+    scopes: ["openid", "offline_access", SERVICE_SCOPES.membersProvision],
     features: {
+      clientCredentials: { enabled: true },
       devInteractions: { enabled: false },
       revocation: { enabled: true },
       rpInitiatedLogout: {
@@ -157,6 +161,10 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
     },
     extraTokenClaims: async (ctx, token) => {
       const { client, entities } = ctx.oidc;
+      // A client_credentials token has no user, grant or org: only the calling app.
+      if (!(token as { accountId?: string }).accountId) {
+        return { azp: (client as Client).clientId };
+      }
       const accountId = (token as { accountId: string }).accountId;
       const access = await grantAccess(
         db,
@@ -165,8 +173,15 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
         accountId,
         entities.Grant as OrgGrant
       );
+      // Read fresh on every issue (refresh included), so a rename shows up at once.
+      const [profile] = await db
+        .select({ name: users.name, username: users.username })
+        .from(users)
+        .where(eq(users.id, accountId));
       return {
         azp: (client as Client).clientId,
+        ...(profile && { name: profile.name }),
+        ...(profile?.username && { preferred_username: profile.username }),
         org_id: access.org.id,
         org_name: access.org.name,
         permissions: access.permissions,

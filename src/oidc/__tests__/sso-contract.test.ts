@@ -261,11 +261,14 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
 
     const chosen = await b.post(next, { uid: uidOf(next), step: "select-org", org_id: orgB.id });
     const code = await codeFrom(b, chosen, state);
+    await db.update(users).set({ username: "ada", name: "Ada L" }).where(eq(users.id, user.id));
     const tokens = await exchange(kit, code, verifier);
     expect(tokens.statusCode).toBe(200);
     const data = tokens.json().data;
     expect(data.refresh_expires_in).toBe(3600);
     expect(decodeJwt(data.access_token)).toMatchObject({
+      name: "Ada L",
+      preferred_username: "ada",
       sub: user.id,
       aud: app.clientId,
       azp: app.clientId,
@@ -283,6 +286,18 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     });
     expect(refreshed.statusCode).toBe(200);
     expect(decodeJwt(refreshed.json().data.access_token)).toMatchObject({ org_id: orgB.id });
+
+    // A renamed user shows up on the next refresh (nothing is cached).
+    await db.update(users).set({ name: "Ada Lovelace" }).where(eq(users.id, user.id));
+    const renamed = await kit.inject({
+      method: "POST",
+      url: "/v1/auth/refresh",
+      payload: { refresh_token: refreshed.json().data.refresh_token },
+    });
+    expect(decodeJwt(renamed.json().data.access_token)).toMatchObject({
+      name: "Ada Lovelace",
+      preferred_username: "ada",
+    });
 
     const [logged] = await db
       .select()

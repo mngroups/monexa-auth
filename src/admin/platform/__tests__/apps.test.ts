@@ -115,6 +115,12 @@ describe("apps", () => {
     expect((await h.call("POST", `/apps/${h.adminApp.id}/activate`)).statusCode).toBe(200);
   });
 
+  it("accepts client_credentials as a grant", async () => {
+    const service = await newApp("svc-grant", { allowedGrants: ["client_credentials"] });
+    expect(service.statusCode).toBe(200);
+    expect(service.json().data.allowedGrants).toEqual(["client_credentials"]);
+  });
+
   it("answers 422 for invalid input, 409 for a taken client id, 404 for unknown apps; no activity on failure", async () => {
     const before = (await allActivity(h.db)).length;
     await newApp("dup");
