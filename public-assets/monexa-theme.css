@@ -668,7 +668,14 @@ button:active {
   color: rgb(255 255 255 / 90%);
 }
 
-/* The form side. */
+/* The form side. The showcase already carries the Monexa mark, so the card shows only an
+   org's own logo (and the Admin Console caption). */
+.card .brand {
+  display: none;
+}
+.brand-block:not(:has(.brand-logo, .brand-caption)) {
+  display: none;
+}
 .card {
   animation: rise 0.45s ease-out both;
 }
@@ -746,7 +753,13 @@ button[aria-busy="true"] {
 }
 @media (max-width: 480px) {
   .page {
+    flex: 1;
     padding: 0 0 24px;
+    background: var(--card);
+  }
+  .shell {
+    display: flex;
+    flex-direction: column;
   }
   .card,
   .card-wide {
