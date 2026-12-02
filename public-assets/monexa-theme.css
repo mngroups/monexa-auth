@@ -4,11 +4,13 @@
    Inter is loaded from Google Fonts by layout.eta (helmet's default CSP allows https: styles
    and fonts); the stack falls back to the system font when it is blocked or offline. */
 :root {
+  /* Light only: the sign-in pages match the light Monexa apps (Project Tracker). */
+  color-scheme: light;
   --brand: #0097b2;
   --brand-dark: #007a91;
   --brand-soft: #e5f5f8;
   --brand-light: #009cdf;
-  --background: #0f172a;
+  --background: #f6fafb;
   --foreground: #0f172a;
   --card: #ffffff;
   --card-foreground: #0f172a;
@@ -22,39 +24,21 @@
   --accent: #f0fbfd;
   --accent-foreground: var(--brand-dark);
   --ring: var(--brand);
-  --ring-soft: rgb(0 151 178 / 18%);
+  --ring-soft: rgb(0 151 178 / 16%);
   --border: #e2e8f0;
   --input: #e2e8f0;
+  --input-bg: #f8fafc;
   --hairline: #f1f5f9;
   --link: #007a91;
   --heading-weight: 700;
-  --heading-tracking: -0.01em;
-  --radius: 0.625rem;
-  --backdrop: linear-gradient(180deg, #0f172a 0%, #334155 100%);
-  --card-shadow: 0 24px 60px rgb(2 6 23 / 45%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --brand-soft: #0a2a33;
-    --primary: var(--brand-light);
-    --foreground: #f1f5f9;
-    --card: #1e293b;
-    --card-foreground: #f1f5f9;
-    --muted-foreground: #cbd5e1;
-    --subtle-foreground: #94a3b8;
-    --destructive: #fecaca;
-    --destructive-bg: rgb(220 38 38 / 15%);
-    --destructive-border: rgb(248 113 113 / 40%);
-    --accent: #0a2a33;
-    --accent-foreground: #67e8f9;
-    --ring-soft: rgb(0 156 223 / 30%);
-    --border: rgb(255 255 255 / 12%);
-    --input: rgb(255 255 255 / 18%);
-    --hairline: rgb(255 255 255 / 10%);
-    --link: #67e8f9;
-    --card-shadow: 0 24px 60px rgb(0 0 0 / 60%);
-  }
+  --heading-tracking: -0.02em;
+  --radius: 0.75rem;
+  /* A soft brand wash like the Project Tracker hero: two blurred glows on a near-white base. */
+  --backdrop:
+    radial-gradient(48rem 32rem at 88% -8%, rgb(0 151 178 / 20%), transparent 62%),
+    radial-gradient(40rem 28rem at -8% 108%, rgb(0 156 223 / 14%), transparent 62%),
+    linear-gradient(180deg, #f8fbfc 0%, #eef6f8 100%);
+  --card-shadow: 0 24px 60px rgb(15 23 42 / 8%), 0 2px 8px rgb(15 23 42 / 4%);
 }
 
 * {
@@ -92,7 +76,8 @@ body {
   padding: 36px 32px 28px;
   background: var(--card);
   color: var(--card-foreground);
-  border-radius: 24px;
+  border: 1px solid rgb(15 23 42 / 6%);
+  border-radius: 28px;
   box-shadow: var(--card-shadow);
 }
 .card-wide {
@@ -107,7 +92,7 @@ body {
 
 .caption {
   margin: 0;
-  color: #94a3b8;
+  color: var(--subtle-foreground);
   font-size: 12px;
   text-align: center;
 }
@@ -196,18 +181,24 @@ label {
 input[type="text"],
 input[type="password"] {
   width: 100%;
-  height: 44px;
+  height: 46px;
   padding: 0 14px;
   font: inherit;
   font-size: 14px;
   color: inherit;
-  background: var(--card);
+  background: var(--input-bg);
   border: 1px solid var(--input);
   border-radius: var(--radius);
   outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+}
+input[type="text"]:hover,
+input[type="password"]:hover {
+  border-color: #cbd5e1;
 }
 input[type="text"]:focus,
 input[type="password"]:focus {
+  background: var(--card);
   border-color: var(--ring);
   box-shadow: 0 0 0 3px var(--ring-soft);
 }
@@ -330,14 +321,20 @@ button {
   font-size: 15px;
   font-weight: 600;
   color: var(--primary-foreground);
-  background: var(--brand);
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
   border: 0;
-  border-radius: 12px;
-  box-shadow: 0 6px 16px rgb(0 151 178 / 35%);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 20px rgb(0 151 178 / 28%);
   cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
 }
 button:hover {
-  background: var(--brand-dark);
+  filter: brightness(1.05);
+  box-shadow: 0 10px 24px rgb(0 151 178 / 34%);
+  transform: translateY(-1px);
+}
+button:active {
+  transform: translateY(0);
 }
 
 .alert {
@@ -390,8 +387,9 @@ button:hover {
     max-width: none;
     gap: 18px;
     padding: 28px 20px 32px;
+    border-width: 1px 0 0;
     border-radius: 28px 28px 0 0;
-    box-shadow: 0 -12px 40px rgb(2 6 23 / 35%);
+    box-shadow: 0 -12px 40px rgb(15 23 42 / 10%);
   }
   .grab {
     display: block;

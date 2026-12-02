@@ -357,7 +357,7 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     await db.update(organizations).set({ isActive: true }).where(eq(organizations.id, orgA.id));
   });
 
-  it("renders a dark-scheme <source> only when the org has a dark logo", async () => {
+  it("always shows the default org logo: the sign-in pages are light only", async () => {
     const { orgA, user, kit } = await scenario();
     const logo = { orgId: orgA.id, content: PNG, mime: "image/png", updatedBy: user.id };
     await upsertLogo(db, { ...logo, etag: "e3" });
@@ -371,9 +371,9 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect(before).not.toContain("<picture");
     await upsertLogo(db, { ...logo, etag: "e4" }, "dark");
     const html = await page();
-    const src = `/branding/orgs/${orgA.slug}/logo?variant=dark`.replace(/&/g, "&amp;");
-    expect(html).toContain(`<source media="(prefers-color-scheme: dark)" srcset="${src}">`);
-    expect(html.indexOf("<source")).toBeLessThan(html.indexOf('<img class="brand-logo"'));
+    expect(html).not.toContain("<source");
+    expect(html).not.toContain("variant=dark");
+    expect(html).toContain('<meta name="color-scheme" content="light">');
     expect(html).toContain(`<img class="brand-logo" src="/branding/orgs/${orgA.slug}/logo"`);
   });
 
