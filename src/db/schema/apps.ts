@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { boolean, check, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 
-export const APP_GRANTS = ["password", "authorization_code"] as const;
+export const APP_GRANTS = ["password", "authorization_code", "client_credentials"] as const;
 export type AppGrant = (typeof APP_GRANTS)[number];
 
 export const apps = pgTable(
@@ -31,7 +31,7 @@ export const apps = pgTable(
   (table) => [
     check(
       "apps_allowed_grants_check",
-      sql`${table.allowedGrants} <@ ARRAY['password', 'authorization_code']::text[]`
+      sql`${table.allowedGrants} <@ ARRAY['password', 'authorization_code', 'client_credentials']::text[]`
     ),
   ]
 );

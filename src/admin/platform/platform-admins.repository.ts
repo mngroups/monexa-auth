@@ -21,7 +21,13 @@ export async function listUsers(db: Db, q: PageQuery & { q?: string }) {
 
 export async function insertUser(
   db: Db,
-  v: { email: string; username?: string; name: string; passwordHash: string }
+  v: {
+    email: string;
+    username?: string;
+    name: string;
+    passwordHash: string;
+    lastOrgId?: string;
+  }
 ) {
   const [row] = await db
     .insert(users)
