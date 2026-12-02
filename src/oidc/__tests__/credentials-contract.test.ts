@@ -1,6 +1,6 @@
 import { createServer } from "node:net";
 import { auth, envelope, errorHandler } from "@mono/server-kit";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, sql } from "drizzle-orm";
 import Fastify, { type FastifyInstance } from "fastify";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { decodeJwt } from "jose";
@@ -320,27 +320,49 @@ describe("credentials contract (kit auth plugin → monexa-auth)", () => {
     expect(second.refresh_token).not.toBe(first.refresh_token);
     expect(second.refresh_expires_in).toBe(3600);
     expect((await kitCheck(kit, second.access_token)).statusCode).toBe(200);
-    expect((await kitRefresh(kit, first.refresh_token)).statusCode).toBe(401);
   });
 
-  it("revokes the whole grant when a consumed refresh token is reused", async () => {
+  /** Pretend the rotation of every consumed refresh token happened `seconds` ago. */
+  async function ageConsumed(seconds: number) {
+    await db
+      .update(oidcStore)
+      .set({ consumedAt: sql`now() - make_interval(secs => ${seconds})` })
+      .where(and(eq(oidcStore.kind, "RefreshToken"), isNotNull(oidcStore.consumedAt)));
+  }
+
+  it("serves a refresh token reused within the grace window and keeps the grant alive", async () => {
+    const { user, kit } = await scenario();
+    const a = (await kitLogin(kit, user.email)).json().data.refresh_token;
+    const b = (await kitRefresh(kit, a)).json().data;
+    await ageConsumed(10);
+    const late = await kitRefresh(kit, a);
+    expect(late.statusCode).toBe(200);
+    const c = late.json().data;
+    expect((await kitCheck(kit, c.access_token)).statusCode).toBe(200);
+    // Both successors work, and the grant lives on.
+    expect((await kitRefresh(kit, c.refresh_token)).statusCode).toBe(200);
+    expect((await kitRefresh(kit, b.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("revokes the whole grant when a consumed refresh token is reused after the window", async () => {
     const { user, kit } = await scenario();
     const a = (await kitLogin(kit, user.email)).json().data.refresh_token;
     const b = (await kitRefresh(kit, a)).json().data.refresh_token;
+    await ageConsumed(31);
     expect((await kitRefresh(kit, a)).statusCode).toBe(401);
     expect((await kitRefresh(kit, b)).statusCode).toBe(401);
     const rows = await db.select().from(oidcStore).where(eq(oidcStore.userId, user.id));
     expect(rows).toEqual([]);
   });
 
-  it("lets only one of two concurrent refreshes with the same token succeed", async () => {
+  it("serves two concurrent refreshes with the same token (grace window)", async () => {
     const { user, kit } = await scenario();
     const { refresh_token } = (await kitLogin(kit, user.email)).json().data;
     const results = await Promise.all([
       kitRefresh(kit, refresh_token),
       kitRefresh(kit, refresh_token),
     ]);
-    expect(results.map((r) => r.statusCode).sort()).toEqual([200, 401]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
   });
 
   it("keeps the grant's org on refresh and records user and org on the stored rows", async () => {
