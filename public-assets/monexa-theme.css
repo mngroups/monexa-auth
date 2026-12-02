@@ -752,6 +752,9 @@ button[aria-busy="true"] {
   }
 }
 @media (max-width: 480px) {
+  body {
+    background: var(--card);
+  }
   .page {
     flex: 1;
     padding: 0 0 24px;
