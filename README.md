@@ -88,7 +88,7 @@ Rules and errors (the envelope's `data.reason` carries the machine-readable reas
 | 409    | `member_inactive` (suspended membership; never silently reactivated), `user_inactive`                                                                              |
 | 422    | `unknown_role` (role must belong to the calling app; other apps' roles are refused), invalid body                                                                  |
 
-An existing user's name and password are never changed. Each call writes a `service.member.provisioned` activity row (no actor user; `metadata.clientId` names the app).
+Existing users are attached by email: their name and password are never changed, and for an existing user the response echoes the request's `name`, not the stored one. Concurrent calls for the same email are safe (the loser takes the existing-user path). Each call writes a `service.member.provisioned` activity row (no actor user; `metadata.clientId` names the app).
 
 ### Registering permissions for an intake workflow
 

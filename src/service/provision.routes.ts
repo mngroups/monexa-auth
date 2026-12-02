@@ -46,6 +46,7 @@ export async function serviceRoutes(app: FastifyInstance, { db, env }: { db: Db;
       },
     },
     async (request, reply) => {
+      reply.header("cache-control", "no-store").header("pragma", "no-cache");
       reply.ok(await provisionMember(db, serviceOf(request), request.params.orgId, request.body));
     }
   );

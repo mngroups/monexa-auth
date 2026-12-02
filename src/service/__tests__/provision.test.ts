@@ -203,6 +203,35 @@ describe("POST /api/service/orgs/:orgId/members/provision", () => {
     ).toHaveLength(1);
   });
 
+  it("survives a concurrent first-time race: both 200, one created with a password", async () => {
+    const { org, call, body } = await scenario();
+    const results = await Promise.all([call(org.id, body), call(org.id, body), call(org.id, body)]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200, 200]);
+    const datas = results.map((r) => r.json().data);
+    expect(datas.filter((d) => d.created)).toHaveLength(1);
+    expect(datas.filter((d) => d.temporary_password)).toHaveLength(1);
+    expect(new Set(datas.map((d) => d.user_id)).size).toBe(1);
+    const granted = await db
+      .select()
+      .from(memberRoles)
+      .where(eq(memberRoles.userId, datas[0].user_id));
+    expect(granted).toHaveLength(1);
+  });
+
+  it("concurrent calls for an existing user are all 200", async () => {
+    const { org, call, body, email } = await scenario();
+    await seedUser(db, { email });
+    const results = await Promise.all([call(org.id, body), call(org.id, body)]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
+  });
+
+  it("never caches the response", async () => {
+    const { org, call, body } = await scenario();
+    const res = await call(org.id, body);
+    expect(res.headers["cache-control"]).toBe("no-store");
+    expect(res.headers.pragma).toBe("no-cache");
+  });
+
   it("adds an existing user without touching their password or other roles", async () => {
     const { org, app, client, call, body, email } = await scenario();
     const other = await seedRole(db, app.id, "Marketing");
@@ -218,7 +247,7 @@ describe("POST /api/service/orgs/:orgId/members/provision", () => {
     expect(res.json().data).toEqual({
       user_id: existing.id,
       email: email,
-      name: "Lama",
+      name: "Pak Klien",
       created: false,
     });
     const roleIds = (

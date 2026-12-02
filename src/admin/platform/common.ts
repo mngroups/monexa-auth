@@ -70,7 +70,7 @@ export function audit(
 /** Escapes `%`, `_` and `\` so user input matches literally inside `ILIKE`. */
 export const containsPattern = (q: string): string => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; current && depth < 3; depth++) {
     if ((current as { code?: unknown }).code === "23505") return true;

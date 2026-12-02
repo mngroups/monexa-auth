@@ -49,7 +49,7 @@ export async function findMembership(db: Db, orgId: string, userId: string) {
 }
 
 export async function insertMembership(db: Db, orgId: string, userId: string) {
-  await db.insert(memberships).values({ orgId, userId });
+  await db.insert(memberships).values({ orgId, userId }).onConflictDoNothing();
 }
 
 /** Merges one role into the member's roles; never touches the others. */

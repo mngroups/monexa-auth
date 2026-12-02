@@ -1,6 +1,6 @@
 import { AppError } from "@mono/server-kit";
 import { logActivity } from "../activity/log.js";
-import { orConflict } from "../admin/platform/common.js";
+import { isUniqueViolation, orConflict } from "../admin/platform/common.js";
 import type { Db } from "../db/client.js";
 import { createUserWithMembership } from "../members/create-member.js";
 import { MESSAGES_AUTH } from "../messages.js";
@@ -35,7 +35,7 @@ export async function provisionMember(
   input: ProvisionInput
 ): Promise<ProvisionResult> {
   const email = input.email.toLowerCase();
-  return orConflict(MESSAGES_AUTH.emailTaken, () =>
+  const run = () =>
     db.transaction(async (tx) => {
       const org = await repo.findOrg(tx, orgId);
       if (!org?.isActive) throw new AppError(404, MESSAGES_AUTH.orgNotFound);
@@ -77,10 +77,18 @@ export async function provisionMember(
       return {
         user_id: user.id,
         email: user.email,
-        name: user.name,
+        // An existing user's stored name is not echoed (no email -> identity oracle).
+        name: created ? user.name : input.name,
         created,
         ...(password && { temporary_password: password }),
       };
-    })
-  );
+    });
+  // A concurrent first-time call for the same email may win the insert: the loser retries
+  // once and takes the existing-user path, so both calls answer 200.
+  try {
+    return await run();
+  } catch (error) {
+    if (!isUniqueViolation(error)) throw error;
+    return orConflict(MESSAGES_AUTH.emailTaken, run);
+  }
 }
