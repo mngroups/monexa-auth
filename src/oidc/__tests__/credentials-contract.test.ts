@@ -223,7 +223,10 @@ describe("credentials contract (kit auth plugin → monexa-auth)", () => {
     );
     expect(res.status).toBe(200);
     expect(res.body.refresh_expires_in).toBe(3600);
-    expect(decodeJwt(res.body.access_token as string)).toMatchObject({
+    const claims = decodeJwt(res.body.access_token as string);
+    expect(claims.name).toBe(user.name);
+    expect(claims).not.toHaveProperty("preferred_username");
+    expect(claims).toMatchObject({
       org_id: orgA.id,
       org_name: "Alpha",
       permissions: ["example.item:view"],

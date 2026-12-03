@@ -2,7 +2,7 @@
 
 The central OIDC provider for Monexa apps: [`oidc-provider`](https://github.com/panva/node-oidc-provider) on Fastify 5 and [`@mono/server-kit`](../mono-server-kit), with PostgreSQL + Drizzle, Zod schemas and Vitest (coverage threshold **80%**). Copied from `monexa-api-template`.
 
-It issues RS256 JWT access tokens (`aud` = client id, plus `client_id`, `org_id`, `org_name`, `permissions`) and refresh tokens, serves the admin API under `/api/admin/*` and `/api/me/orgs`, and the sign-in and `/account/password` pages. Google login is deferred and not implemented.
+It issues RS256 JWT access tokens (`aud` = client id, plus `client_id`, `name`, `preferred_username` when the user has one, `org_id`, `org_name`, `permissions`) and refresh tokens, serves the admin API under `/api/admin/*` and `/api/me/orgs`, and the sign-in and `/account/password` pages. Google login is deferred and not implemented.
 
 ## Local stack
 
