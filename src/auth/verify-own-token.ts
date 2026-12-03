@@ -1,6 +1,6 @@
 import { createPublicKey } from "node:crypto";
 import { AppError, MESSAGES } from "@mono/server-kit";
-import { jwtVerify } from "jose";
+import { type JWTPayload, jwtVerify } from "jose";
 import type { Env } from "../env.js";
 
 export type OwnTokenClaims = {
@@ -16,11 +16,11 @@ export type OwnTokenClaims = {
  * key (no JWKS fetch): RS256, `typ` `at+jwt` (an ID token is not an access token), `iss` and
  * `exp` checked, any audience (each app is its own) unless `audience` pins one.
  */
-export async function verifyOwnToken(
+export async function verifyOwnPayload(
   env: Env,
   token: string,
   opts: { audience?: string } = {}
-): Promise<OwnTokenClaims> {
+): Promise<JWTPayload> {
   try {
     const { payload } = await jwtVerify(token, createPublicKey(env.OIDC_SIGNING_KEY), {
       algorithms: ["RS256"],
@@ -28,6 +28,19 @@ export async function verifyOwnToken(
       issuer: `${env.OIDC_ISSUER}/oidc`,
       audience: opts.audience,
     });
+    return payload;
+  } catch {
+    throw new AppError(401, MESSAGES.invalidToken);
+  }
+}
+
+export async function verifyOwnToken(
+  env: Env,
+  token: string,
+  opts: { audience?: string } = {}
+): Promise<OwnTokenClaims> {
+  const payload = await verifyOwnPayload(env, token, opts);
+  try {
     const { sub, client_id: clientId, org_id: orgId, permissions } = payload;
     if (typeof sub !== "string" || typeof clientId !== "string" || typeof orgId !== "string") {
       throw new Error("missing claims");

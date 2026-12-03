@@ -1,11 +1,11 @@
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
+import { createUserWithMembership } from "../../members/create-member.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { revokeGrants } from "../../oidc/revoke.js";
 import { newPasswordError } from "../../users/password-policy.js";
 import { hashPassword } from "../../users/passwords.js";
 import { type Actor, audit, orConflict, type PageQuery } from "../platform/common.js";
-import { insertUser } from "../platform/platform-admins.repository.js";
 import * as repo from "./members.repository.js";
 
 type Member = repo.MemberRow & { roles: { id: string; name: string; appId: string }[] };
@@ -62,13 +62,13 @@ export async function createMember(
   const passwordHash = await hashPassword(input.temporaryPassword);
   return orConflict(MESSAGES_AUTH.emailTaken, () =>
     db.transaction(async (tx) => {
-      const user = await insertUser(tx, {
+      const user = await createUserWithMembership(tx, {
+        orgId,
         email: input.email,
         username: input.username,
         name: input.name,
         passwordHash,
       });
-      await repo.insertMembership(tx, orgId, user.id);
       await audit(tx, actor, {
         orgId,
         action: "admin.member.created",

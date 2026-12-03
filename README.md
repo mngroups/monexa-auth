@@ -53,6 +53,47 @@ As a platform admin, in the admin UI (or the API, see `openapi/openapi.json`):
 4. **Brand the org (optional):** upload its login logo (PNG, JPEG or WebP, ≤ 512 KB) on the Organizations page, or let its org admins do it (`org.branding:manage`, part of "Org Admin"). Each org has two logo variants: `default` (for light backgrounds, required for branding to show) and an optional `dark` (white or light, for dark backgrounds). Upload or remove one with `PUT`/`DELETE /api/admin/org/logo?variant=default|dark` (or `/api/admin/platform/orgs/:id/logo?variant=...` for platform admins); a missing variant means `default`, any other value is a 422, and removing one variant leaves the other. The admin responses carry `logo` and `logoDark` (`{ etag, updatedAt }` or `null`). The public `GET /branding/orgs/:slug/logo?variant=dark` answers 404 when the org has no dark logo; the sign-in pages render a `<picture>` whose `prefers-color-scheme: dark` source is present only when a dark logo exists. Apps that set `AUTH_ORG_HINT` to the org's slug show it on the login page. After upgrading, re-run `pnpm auth:bootstrap` once so existing installs get the new permission.
 5. **Enable the app for an org**, add members to the org and assign them roles. Org admins (a role holding the `org.*` permissions) manage members, role assignments and the activity log of their own org only. Platform admins can do the same in any org they switch into (`platform:all` satisfies every admin permission); unlike org admins they may also act on other platform admins and reset multi-org users' passwords. Nobody can change their own roles, membership or password through the admin API. The admin app itself cannot be deactivated.
 
+## Service provisioning
+
+An app's backend can create client accounts without a human admin token, using the `client_credentials` grant.
+
+1. **Enable it:** add `client_credentials` to the app's `allowedGrants` (admin UI or `PATCH /api/admin/platform/apps/:id`). Without it the token endpoint answers `unauthorized_client`. After upgrading, run the migration (`0003_service_client_credentials`) first: it widens `apps_allowed_grants_check`.
+2. **Get a token** (the only scope today is `members:provision`; an app without the grant never gets it):
+
+   ```bash
+   curl -s -u "$CLIENT_ID:$CLIENT_SECRET" -X POST "$ISSUER/oidc/token" \
+     -d grant_type=client_credentials -d scope=members:provision
+   # {"access_token":"<jwt>","expires_in":600,"token_type":"Bearer","scope":"members:provision"}
+   ```
+
+   The JWT has `client_id` = `sub` = `aud` = the app's client id, the scope, and no `org_id`, `permissions` or user. There is no refresh token: request a new one when it expires (the app's access TTL).
+3. **Provision a member:**
+
+   ```bash
+   curl -s -X POST "$BASE/api/service/orgs/$ORG_ID/members/provision" \
+     -H "authorization: Bearer $ACCESS_TOKEN" -H 'content-type: application/json' \
+     -d '{"email":"klien@example.com","name":"Pak Klien","roleName":"Client"}'
+   # {"data":{"user_id":"...","email":"klien@example.com","name":"Pak Klien","created":true,"temporary_password":"..."}, ...}
+   ```
+
+   In one transaction: the user is found by email or created (16-character temporary password, `must_change_password` set, shown **only** in this response, never stored in clear or logged); added to the org; given the named role. Repeating the call is safe: `created` is `false`, there is no password, the role is merged and the user's other roles stay.
+
+Rules and errors (the envelope's `data.reason` carries the machine-readable reason):
+
+| Status | When                                                                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 401    | missing/invalid/expired token                                                                                                                                      |
+| 403    | a user token, token without `members:provision`, app inactive or no longer allowed `client_credentials`; `app_not_enabled` when the app is not enabled for the org |
+| 404    | org does not exist or is inactive                                                                                                                                  |
+| 409    | `member_inactive` (suspended membership; never silently reactivated), `user_inactive`                                                                              |
+| 422    | `unknown_role` (role must belong to the calling app; other apps' roles are refused), invalid body                                                                  |
+
+Existing users are attached by email: their name and password are never changed, and for an existing user the response echoes the request's `name`, not the stored one. Concurrent calls for the same email are safe (the loser takes the existing-user path). Each call writes a `service.member.provisioned` activity row (no actor user; `metadata.clientId` names the app).
+
+### Registering permissions for an intake workflow
+
+Permissions are free-form catalog strings. An app that needs a "Marketing" role registers `project.intake:manage` and `project.intake:approve` in its permission catalog (admin UI, or `POST /api/admin/platform/apps/:id/permissions`), then creates a role holding them, and a `Client` role (the one provisioning assigns) with whatever clients may do.
+
 ## Org selection and switching
 
 A user may belong to several orgs; a token is always for one org.

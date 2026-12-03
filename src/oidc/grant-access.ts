@@ -4,6 +4,7 @@ import { type Client, errors, type Grant, type JWK, type ResourceServer } from "
 import { resolveAccess } from "../access/permissions.js";
 import type { Db } from "../db/client.js";
 import type { Env } from "../env.js";
+import { SERVICE_SCOPE_LIST } from "../service/scopes.js";
 
 /** Reasons a grant is refused, sent as `error_description` with `invalid_grant`. */
 export type GrantRefusal =
@@ -73,7 +74,9 @@ export function resourceIndicator(client: Client): string {
 /** Every app is its own (only) resource server: JWT access tokens with `aud` = its client id. */
 export function resourceServerInfo(client: Client): ResourceServer {
   return {
-    scope: "",
+    // Only an app allowed `client_credentials` may be granted service scopes (the token
+    // endpoint drops any scope the resource server does not list).
+    scope: client.grantTypeAllowed("client_credentials") ? SERVICE_SCOPE_LIST : "",
     audience: client.clientId,
     accessTokenFormat: "jwt",
     accessTokenTTL: appClient(client).access_ttl_seconds,
