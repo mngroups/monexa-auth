@@ -3,6 +3,8 @@ import { MESSAGES } from "@mono/server-kit";
 /** Auth-service copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_AUTH = {
   noAppAccess: "Anda tidak memiliki akses ke aplikasi ini",
+  noAppAccessSwitch:
+    "Akun ini tidak memiliki akses ke aplikasi ini. Silakan masuk dengan akun lain.",
   passwordChangeRequired: "Anda harus mengganti password terlebih dahulu",
   orgNotEligible: "Anda tidak memiliki akses ke organisasi ini",
   resetNotAllowed:

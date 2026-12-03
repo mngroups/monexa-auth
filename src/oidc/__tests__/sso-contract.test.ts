@@ -617,15 +617,20 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect((await codeFrom(fresh, ok, again.state)).length).toBeGreaterThan(0);
   });
 
-  it("shows the no-access error page for an app the user cannot use", async () => {
-    const { kit } = await scenario();
+  it("returns to the login form for an app the user cannot use, and another account can sign in", async () => {
+    const { user, kit, orgA } = await scenario();
     const outsider = await seedUser(db, { passwordHash });
     const b = new Browser();
-    const { next } = await authorize(b, kit);
+    const { next, state } = await authorize(b, kit);
     const res = await b.post(next, login(next, outsider.email));
     expect(res.status).toBe(403);
     expect(res.headers.get("location")).toBeNull();
-    expect(await res.text()).toContain(MESSAGES_AUTH.noAppAccess);
+    const html = await res.text();
+    expect(html).toContain(MESSAGES_AUTH.noAppAccessSwitch);
+    expect(html).toContain('name="step" value="login"');
+    expect((await b.post(next, login(next, user.email))).status).toBe(200);
+    const ok = await b.post(next, { uid: uidOf(next), step: "select-org", org_id: orgA.id });
+    expect((await codeFrom(b, ok, state)).length).toBeGreaterThan(0);
   });
 
   it("rejects a POST for another interaction's uid with 400", async () => {

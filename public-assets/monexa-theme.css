@@ -707,9 +707,27 @@ button[aria-busy="true"] {
     font-size: 24px;
   }
   .showcase-copy p,
-  .preview,
-  .showcase-foot {
+  .showcase-foot,
+  .chips {
     display: none;
+  }
+  /* The app's preview image stays visible as a smaller floating frame; chips do not. */
+  .preview {
+    flex: none;
+    min-height: 0;
+  }
+  .preview:not(:has(.shot)) {
+    display: none;
+  }
+  .shot {
+    max-width: min(420px, 92%);
+    margin: 6px auto 0;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .shot img {
+    max-height: 210px;
+    border-radius: 11px;
   }
   .orb {
     filter: blur(36px);
@@ -731,10 +749,6 @@ button[aria-busy="true"] {
     padding: 0 0 24px;
     /* Transparent where the card's rounded corners overlap the header, white below. */
     background: linear-gradient(transparent 28px, var(--card) 28px);
-  }
-  .card,
-  .card-wide {
-    flex: 1;
   }
   .caption {
     flex-wrap: wrap;
