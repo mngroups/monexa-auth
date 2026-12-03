@@ -53,6 +53,9 @@ export const envSchema = z.object({
   ADMIN_ORG_HINT: z.string().min(1).optional(),
   ADMIN_REDIRECT_URIS: list(["http://localhost:3001/auth/callback"]),
   ADMIN_POST_LOGOUT_REDIRECT_URI: z.url().default("http://localhost:3001/login"),
+  // A rotated refresh token may be presented again this long after its rotation (parallel
+  // refreshes from several workers) without revoking the grant. 0 turns the window off.
+  REFRESH_REUSE_GRACE_SECONDS: z.coerce.number().int().min(0).default(30),
   LOCKOUT_MAX_FAILURES: int(5),
   LOCKOUT_MINUTES: int(15),
 

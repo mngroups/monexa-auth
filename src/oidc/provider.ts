@@ -36,6 +36,7 @@ function html(ctx: KoaContextWithOIDC, body: string) {
 export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
   const adapter = createAdapter(db, {
     clientSecretKey: Buffer.from(env.CLIENT_SECRET_KEY, "base64"),
+    refreshReuseGraceSeconds: env.REFRESH_REUSE_GRACE_SECONDS,
   });
 
   /** The showcase of the app behind this provider request, if any (default look otherwise). */

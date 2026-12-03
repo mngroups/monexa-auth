@@ -5,7 +5,15 @@ import { type AppRow, apps, oidcStore } from "../db/schema/index.js";
 import { ORG_SWITCH_GRANT } from "./grants/org-switch.js";
 import { decryptSecret } from "./secrets.js";
 
-export type AdapterOptions = { clientSecretKey: Buffer };
+export type AdapterOptions = {
+  clientSecretKey: Buffer;
+  /**
+   * Seconds after its rotation during which a refresh token may still be presented. The
+   * provider revokes the whole grant on reuse, which kills the session of a client whose
+   * parallel workers raced on one refresh; inside the window the reuse is served instead.
+   */
+  refreshReuseGraceSeconds?: number;
+};
 
 /** Client metadata for an `apps` row; the extra properties feed TTLs and access checks. */
 export function clientMetadata(app: AppRow, clientSecretKey: Buffer): AdapterPayload {
@@ -57,8 +65,14 @@ class ClientAdapter implements Adapter {
 class StoreAdapter implements Adapter {
   constructor(
     private readonly db: Db,
-    private readonly kind: string
+    private readonly kind: string,
+    private readonly graceSeconds = 0
   ) {}
+
+  /** Only refresh tokens get a reuse window; every other model stays strictly single-use. */
+  private get grace() {
+    return this.kind === "RefreshToken" ? this.graceSeconds : 0;
+  }
 
   private live() {
     return and(
@@ -69,13 +83,20 @@ class StoreAdapter implements Adapter {
 
   private async findWhere(where: ReturnType<typeof and>) {
     const [r] = await this.db
-      .select({ payload: oidcStore.payload, consumedAt: oidcStore.consumedAt })
+      .select({
+        payload: oidcStore.payload,
+        consumedAt: oidcStore.consumedAt,
+        // Judged by the database clock, which also stamped `consumed_at`.
+        inGrace: sql<boolean>`coalesce(${oidcStore.consumedAt} > now() - make_interval(secs => ${this.grace}), false)`,
+      })
       .from(oidcStore)
       .where(and(this.live(), where))
       .limit(1);
     if (!r) return undefined;
     const payload = r.payload as AdapterPayload;
-    return r.consumedAt
+    // Within the window a rotated token still looks unconsumed: the provider then rotates
+    // again from it (`consume` below tolerates that) instead of revoking the grant.
+    return r.consumedAt && !r.inGrace
       ? { ...payload, consumed: Math.floor(r.consumedAt.getTime() / 1000) }
       : payload;
   }
@@ -116,14 +137,24 @@ class StoreAdapter implements Adapter {
   }
 
   /**
-   * Atomic: of two concurrent consumers (e.g. the same refresh token sent twice) exactly
-   * one wins; the other gets `invalid_grant` instead of a second set of tokens.
+   * Atomic. Single-use models: of two concurrent consumers exactly one wins, the other gets
+   * `invalid_grant`. Refresh tokens also accept a consume within the reuse window of the
+   * first one (the original `consumed_at` is kept, so the window never extends).
    */
   async consume(id: string) {
     const updated = await this.db
       .update(oidcStore)
-      .set({ consumedAt: sql`now()` })
-      .where(and(eq(oidcStore.kind, this.kind), eq(oidcStore.id, id), isNull(oidcStore.consumedAt)))
+      .set({ consumedAt: sql`coalesce(${oidcStore.consumedAt}, now())` })
+      .where(
+        and(
+          eq(oidcStore.kind, this.kind),
+          eq(oidcStore.id, id),
+          or(
+            isNull(oidcStore.consumedAt),
+            sql`${oidcStore.consumedAt} > now() - make_interval(secs => ${this.grace})`
+          )
+        )
+      )
       .returning({ id: oidcStore.id });
     if (updated.length === 0) throw new errors.InvalidGrant(`${this.kind} already consumed`);
   }
@@ -140,7 +171,12 @@ class StoreAdapter implements Adapter {
 }
 
 /** The provider's adapter factory: `Client` reads `apps`, every other model uses `oidc_store`. */
-export function createAdapter(db: Db, { clientSecretKey }: AdapterOptions) {
+export function createAdapter(
+  db: Db,
+  { clientSecretKey, refreshReuseGraceSeconds = 0 }: AdapterOptions
+) {
   return (kind: string): Adapter =>
-    kind === "Client" ? new ClientAdapter(db, clientSecretKey) : new StoreAdapter(db, kind);
+    kind === "Client"
+      ? new ClientAdapter(db, clientSecretKey)
+      : new StoreAdapter(db, kind, refreshReuseGraceSeconds);
 }
