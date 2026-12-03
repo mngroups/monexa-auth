@@ -1,4 +1,4 @@
-<% layout("./layout", { title: it.m.selectOrgTitle, subtitle: it.m.selectOrgSubtitle, error: it.error, brand: it.brand, admin: it.admin, wide: true }) %>
+<% layout("./layout", { title: it.m.selectOrgTitle, subtitle: it.m.selectOrgSubtitle, error: it.error, brand: it.brand, admin: it.admin, showcase: it.showcase, wide: true }) %>
 <%
 const initials = (name) => {
   const words = name.split(/\s+/).filter(Boolean);

@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
+import { APP_IMAGE_KINDS } from "../db/schema/index.js";
+import { findImageByClientId } from "./app-branding.repository.js";
 import { findLogoBySlug, type LogoVariant } from "./logo.repository.js";
 
 export const LOGO_PATH = (slug: string) => `/branding/orgs/${encodeURIComponent(slug)}/logo`;
@@ -37,6 +39,36 @@ export async function brandingPublicRoutes(app: FastifyInstance, { db }: { db: D
         .header("cross-origin-resource-policy", "cross-origin");
       if (request.headers["if-none-match"] === etag) return reply.code(304).send();
       return reply.type(logo.mime).send(logo.content);
+    }
+  );
+
+  // An app's sign-in logo/preview, by client id. The `v` etag makes the URL immutable.
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/branding/apps/:clientId/:kind",
+    {
+      schema: {
+        hide: true,
+        params: z.object({ clientId: z.string().min(1).max(100), kind: z.enum(APP_IMAGE_KINDS) }),
+        querystring: z.object({ v: z.string().max(100).optional() }),
+      },
+    },
+    async (request, reply) => {
+      const image = await findImageByClientId(db, request.params.clientId, request.params.kind);
+      if (!image) return reply.code(404).type("text/plain").send("Not found");
+      const etag = `"${image.etag}"`;
+      reply
+        .header("etag", etag)
+        .header(
+          "cache-control",
+          request.query.v === image.etag
+            ? "public, max-age=31536000, immutable"
+            : "public, max-age=300"
+        )
+        .header("x-content-type-options", "nosniff")
+        .header("content-security-policy", "default-src 'none'")
+        .header("cross-origin-resource-policy", "cross-origin");
+      if (request.headers["if-none-match"] === etag) return reply.code(304).send();
+      return reply.type(image.mime).send(image.content);
     }
   );
 }

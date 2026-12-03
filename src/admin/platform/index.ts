@@ -4,6 +4,7 @@ import type { Env } from "../../env.js";
 import { PERMISSIONS } from "../../permissions.js";
 import { registerAdminGuard, requireAdmin } from "../guard.js";
 import { activityRoutes } from "./activity.routes.js";
+import { appBrandingRoutes } from "./app-branding.routes.js";
 import { appRoutes } from "./apps.routes.js";
 import { orgRoutes } from "./orgs.routes.js";
 import { permissionRoutes } from "./permissions.routes.js";
@@ -16,6 +17,7 @@ export async function platformRoutes(app: FastifyInstance, deps: { db: Db; env: 
   app.addHook("onRequest", requireAdmin(deps, PERMISSIONS.platformAll));
   await app.register(orgRoutes, deps);
   await app.register(appRoutes, deps);
+  await app.register(appBrandingRoutes, deps);
   await app.register(permissionRoutes, deps);
   await app.register(roleRoutes, deps);
   await app.register(platformAdminRoutes, deps);

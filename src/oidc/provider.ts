@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import Provider, { type Client, type Configuration, type KoaContextWithOIDC } from "oidc-provider";
 import { hintNamesOrg } from "../access/org-hint.js";
 import { resolveAccess } from "../access/permissions.js";
+import { resolveShowcase } from "../branding/app-branding.service.js";
 import type { Db } from "../db/client.js";
 import { users } from "../db/schema/index.js";
 import type { Env } from "../env.js";
@@ -38,6 +39,14 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
     refreshReuseGraceSeconds: env.REFRESH_REUSE_GRACE_SECONDS,
   });
 
+  /** The showcase of the app behind this provider request, if any (default look otherwise). */
+  const showcaseOf = async (ctx: KoaContextWithOIDC) => {
+    const clientId = ctx.oidc?.client?.clientId;
+    if (!clientId || clientId === env.ADMIN_CLIENT_ID) return null;
+    // A branding lookup must never turn a sign-out or error page into a failure.
+    return resolveShowcase(db, clientId).catch(() => null);
+  };
+
   async function stillAllowed(client: Client, grant: OrgGrant): Promise<boolean> {
     const accountId = grant.accountId as string;
     const [user] = await db
@@ -71,7 +80,7 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
       rpInitiatedLogout: {
         enabled: true,
         // First-party apps only: the logout page submits itself, no confirmation.
-        logoutSource: (ctx, form) => {
+        logoutSource: async (ctx, form) => {
           // Our refresh tokens are not session-bound (`expiresWithSession` false), which the
           // provider records as `persistsLogout` and then skips at logout. A Monexa logout
           // ends every app's grant in the session, so clear it before the confirm POST.
@@ -80,9 +89,10 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
             const authorization = session?.authorizationFor(clientId);
             if (authorization) authorization.persistsLogout = false;
           }
-          html(ctx, renderView("logout", { form }));
+          html(ctx, renderView("logout", { form, showcase: await showcaseOf(ctx) }));
         },
-        postLogoutSuccessSource: (ctx) => html(ctx, renderView("logged-out")),
+        postLogoutSuccessSource: async (ctx) =>
+          html(ctx, renderView("logged-out", { showcase: await showcaseOf(ctx) })),
       },
       resourceIndicators: {
         enabled: true,
@@ -117,10 +127,11 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
       if (hint && !(await hintNamesOrg(db, grant.orgId, hint))) return undefined;
       return (await stillAllowed(client, grant)) ? grant : undefined;
     },
-    renderError: (ctx, out) =>
+    renderError: async (ctx, out) =>
       html(
         ctx,
         renderView("error", {
+          showcase: await showcaseOf(ctx),
           message: MESSAGES.badRequest,
           code: out.error,
           description: out.error_description,

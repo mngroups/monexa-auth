@@ -56,9 +56,6 @@ function render(ctx: Ctx, view: ViewName, data: Record<string, unknown> = {}, st
   return { kind: "render", view, status, data: { uid: ctx.interaction.uid, ...data } } as const;
 }
 
-const errorPage = (ctx: Ctx, message: string, status: number) =>
-  render(ctx, "error", { message }, status);
-
 function stateOf(interaction: Interaction): FlowState | undefined {
   return interaction.result?.monexa as FlowState | undefined;
 }
@@ -287,7 +284,11 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
   });
   if (!access.ok) {
     if (state.passwordLogin) await logFailure(ctx, access.reason, user.id);
-    if (access.reason === "no_app_access") return errorPage(ctx, MESSAGES_AUTH.noAppAccess, 403);
+    // Back to the login form, not a dead end: the browser may carry another app's session
+    // (e.g. an admin account), and signing in with a different account replaces it.
+    if (access.reason === "no_app_access") {
+      return render(ctx, "login", { error: MESSAGES_AUTH.noAppAccessSwitch }, 403);
+    }
     const orgs = await eligibleOrgs(ctx.db, user.id, appId, { adminClientId });
     return pickerPage(ctx, state, orgs, MESSAGES_AUTH.orgNotEligible);
   }

@@ -17,9 +17,14 @@ export function allowFormRedirect(
 }
 
 /**
- * Provider middleware: both pages `/session/end` can serve (our logout page with a session,
- * the provider's auto-submit form without one) post to the confirm endpoint, which redirects
- * to the post_logout_redirect_uri the provider has validated by then; allow its origin.
+ * Provider middleware for the provider's self-submitting forms that post to the logout confirm
+ * endpoint, whose redirect chain leaves this origin:
+ * - `/session/end` (our logout page with a session, the provider's form without one) ends at
+ *   the post_logout_redirect_uri the provider has validated by then;
+ * - `resume` when another account signs in over a session: the provider first logs the old
+ *   account out with a form, then resumes the authorization, ending at the app's callback
+ *   (the interaction's redirect_uri, validated at the authorize). Without its origin the
+ *   browser blocks the last hop and the sign-in stops on a blank page.
  */
 export async function allowPostLogoutRedirect(
   ctx: KoaContextWithOIDC,
@@ -27,8 +32,14 @@ export async function allowPostLogoutRedirect(
 ): Promise<void> {
   await next();
   // `ctx.oidc` exists only on the provider's own routes.
-  if (ctx.oidc?.route !== "end_session") return;
-  const target = ctx.oidc.params?.post_logout_redirect_uri as string | undefined;
+  const route = ctx.oidc?.route;
+  let target: string | undefined;
+  if (route === "end_session") {
+    target = ctx.oidc.params?.post_logout_redirect_uri as string | undefined;
+  } else if (route === "resume" && ctx.response.is("html")) {
+    target = ctx.oidc.entities.Interaction?.params?.redirect_uri as string | undefined;
+  }
+  if (!target) return;
   const csp = allowFormRedirect(ctx.response.get("content-security-policy"), target);
   if (csp) ctx.set("content-security-policy", csp);
 }

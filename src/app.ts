@@ -24,7 +24,7 @@ import { ACCOUNT_PASSWORD_PATH, accountRoutes } from "./account/routes.js";
 import { orgAdminRoutes } from "./admin/org/index.js";
 import { platformRoutes } from "./admin/platform/index.js";
 import { adminClientAuth } from "./admin-client/routes.js";
-import { LOGO_MAX_BYTES } from "./branding/logo-file.js";
+import { APP_PREVIEW_MAX_BYTES } from "./branding/app-branding.service.js";
 import { brandingPublicRoutes } from "./branding/public.routes.js";
 import type { Db } from "./db/client.js";
 import type { Env } from "./env.js";
@@ -132,9 +132,9 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(health, { checks: { db: () => opts.db.execute(sql`select 1`) } });
   // #endregion
 
-  // Logo uploads only: one file, cut at the limit (flagged `truncated`) instead of throwing.
+  // Image uploads only (org logos 512 KB, app preview 1.5 MB; each service checks its own limit): one file, cut at the largest limit (flagged `truncated`) instead of throwing.
   await app.register(multipart, {
-    limits: { fileSize: LOGO_MAX_BYTES, files: 1 },
+    limits: { fileSize: APP_PREVIEW_MAX_BYTES, files: 1 },
     throwFileSizeLimit: false,
   });
   await app.register(meRoutes, { db: opts.db, env });

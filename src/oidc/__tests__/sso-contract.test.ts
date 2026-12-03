@@ -18,10 +18,13 @@ import {
 import { testEnv } from "../../__tests__/helpers.js";
 import { buildApp } from "../../app.js";
 import { PNG } from "../../branding/__tests__/files.js";
+import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { upsertLogo } from "../../branding/logo.repository.js";
 import type { Db } from "../../db/client.js";
 import {
   activityLog,
+  appBranding,
+  appImages,
   apps as appsTable,
   memberships,
   oidcStore,
@@ -372,6 +375,46 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     await db.update(organizations).set({ isActive: true }).where(eq(organizations.id, orgA.id));
   });
 
+  it("brands the showcase by the login's client_id, and the admin console keeps the default", async () => {
+    const { app, user, kit } = await scenario();
+    const page = async (k: FastifyInstance) => {
+      const b = new Browser();
+      const { next } = await authorize(b, k);
+      return (await b.get(next)).text();
+    };
+    const plain = await page(kit);
+    expect(plain).toContain("Satu akun untuk semua layanan Monexa.");
+    expect(plain).toContain("Satu akun, semua aplikasi");
+    expect(plain).not.toContain("--sc-from");
+
+    await db.insert(appBranding).values({
+      appId: app.id,
+      headline: "Pantau proyek Anda",
+      colorFrom: "#005a6b",
+      colorTo: "#007a91",
+      updatedBy: user.id,
+    });
+    await db.insert(appImages).values({
+      appId: app.id,
+      kind: "preview",
+      content: PNG,
+      mime: "image/png",
+      size: PNG.length,
+      etag: "pv1",
+    });
+    const branded = await page(kit);
+    expect(branded).toContain("Pantau proyek Anda");
+    expect(branded).toContain('style="--sc-from:#005a6b;--sc-to:#007a91"');
+    expect(branded).toContain(`src="/branding/apps/${app.clientId}/preview?v=pv1"`);
+    expect(branded).not.toContain("Satu akun, semua aplikasi");
+
+    // An inactive app falls back to the default look.
+    expect(await resolveShowcase(db, app.clientId)).not.toBeNull();
+    await db.update(appsTable).set({ isActive: false }).where(eq(appsTable.id, app.id));
+    expect(await resolveShowcase(db, app.clientId)).toBeNull();
+    await db.update(appsTable).set({ isActive: true }).where(eq(appsTable.id, app.id));
+  });
+
   it("always shows the default org logo: the sign-in pages are light only", async () => {
     const { orgA, user, kit } = await scenario();
     const logo = { orgId: orgA.id, content: PNG, mime: "image/png", updatedBy: user.id };
@@ -574,15 +617,20 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect((await codeFrom(fresh, ok, again.state)).length).toBeGreaterThan(0);
   });
 
-  it("shows the no-access error page for an app the user cannot use", async () => {
-    const { kit } = await scenario();
+  it("returns to the login form for an app the user cannot use, and another account can sign in", async () => {
+    const { user, kit, orgA } = await scenario();
     const outsider = await seedUser(db, { passwordHash });
     const b = new Browser();
-    const { next } = await authorize(b, kit);
+    const { next, state } = await authorize(b, kit);
     const res = await b.post(next, login(next, outsider.email));
     expect(res.status).toBe(403);
     expect(res.headers.get("location")).toBeNull();
-    expect(await res.text()).toContain(MESSAGES_AUTH.noAppAccess);
+    const html = await res.text();
+    expect(html).toContain(MESSAGES_AUTH.noAppAccessSwitch);
+    expect(html).toContain('name="step" value="login"');
+    expect((await b.post(next, login(next, user.email))).status).toBe(200);
+    const ok = await b.post(next, { uid: uidOf(next), step: "select-org", org_id: orgA.id });
+    expect((await codeFrom(b, ok, state)).length).toBeGreaterThan(0);
   });
 
   it("rejects a POST for another interaction's uid with 400", async () => {
@@ -605,7 +653,8 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
   });
 
   it("ends the central session through the kit's end_session_url", async () => {
-    const { orgA, kit } = await scenario();
+    const { app, orgA, kit } = await scenario();
+    await db.insert(appBranding).values({ appId: app.id, headline: "Headline keluar" });
     const loner = await seedUser(db, { passwordHash });
     await addMember(db, loner.id, orgA.id);
     const b = new Browser();
@@ -778,6 +827,23 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect(bare.headers.get("cache-control")).toBe("public, max-age=3600");
   });
 
+  it("links the Monexa favicon and answers /favicon.ico with it", async () => {
+    const { kit } = await scenario();
+    const b = new Browser();
+    const html = await (await b.get((await authorize(b, kit)).next)).text();
+    const icon = /<link rel="icon"[^>]*href="(\/assets\/favicon\.png\?v=[0-9a-f]{12})"/.exec(
+      html
+    )?.[1];
+    expect(icon).toBeDefined();
+    expect(html).toMatch(/<link rel="apple-touch-icon" href="\/assets\/apple-touch-icon\.png\?v=/);
+    const png = await fetch(`${origin}${icon}`);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    const ico = await fetch(`${origin}/favicon.ico`);
+    expect(ico.status).toBe(200);
+    expect(ico.headers.get("content-type")).toBe("image/png");
+    expect(ico.headers.get("cache-control")).toBe("public, max-age=86400");
+  });
+
   it("serves the theme CSS and renders provider errors as an Indonesian page", async () => {
     const css = await fetch(`${origin}/assets/monexa-theme.css`);
     expect(css.status).toBe(200);
@@ -924,7 +990,12 @@ describe("grants never escape the central session", () => {
 
     const again = await authorize(s.b, s.kit, { prompt: "login" });
     const res = await s.b.post(again.next, login(again.next, other.email));
-    const code = await codeThroughForms(s.b, res, again.state);
+    // The provider's logout form for the old account: the chain after it ends at the app's
+    // callback, so its origin must be allowed or the browser stops on a blank page.
+    const switching = await s.b.get(location(res));
+    expect(switching.status).toBe(200);
+    expect(formAction(switching)).toBe(`'self' ${new URL(FE_CALLBACK).origin}`);
+    const code = await codeThroughForms(s.b, switching, again.state);
     const tokens = await exchange(s.kit, code, again.verifier);
     expect(tokens.statusCode).toBe(200);
     expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: other.id });

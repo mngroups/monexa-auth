@@ -397,11 +397,19 @@ button:active {
 }
 
 .showcase {
+  /* Per-app gradient colours (validated #rrggbb set inline); the defaults are the Monexa teal. */
+  --sc-from: #007a91;
+  --sc-to: #009cdf;
   position: relative;
   overflow: hidden;
   isolation: isolate;
   color: #ffffff;
-  background: linear-gradient(140deg, #005a6b 0%, #007a91 38%, #0097b2 70%, #009cdf 100%);
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--sc-from) 70%, black),
+    var(--sc-from) 40%,
+    var(--sc-to)
+  );
 }
 /* A darker scrim on the text side keeps body copy above 4.5:1. */
 .showcase::after {
@@ -411,10 +419,10 @@ button:active {
   z-index: -1;
   background: linear-gradient(
     90deg,
-    rgb(0 40 52 / 45%) 0%,
-    rgb(0 40 52 / 10%) 60%,
+    color-mix(in srgb, var(--sc-from) 35%, black 65%) 0%,
     transparent 100%
   );
+  opacity: 0.5;
 }
 
 .aurora {
@@ -435,14 +443,18 @@ button:active {
   height: 46vmin;
   top: -10%;
   right: -8%;
-  background: radial-gradient(circle, rgb(103 232 249 / 70%), transparent 70%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--sc-to) 45%, white 55%),
+    transparent 70%
+  );
 }
 .orb-2 {
   width: 38vmin;
   height: 38vmin;
   bottom: -12%;
   left: -6%;
-  background: radial-gradient(circle, rgb(0 156 223 / 80%), transparent 70%);
+  background: radial-gradient(circle, var(--sc-to), transparent 70%);
   animation-duration: 28s;
   animation-direction: alternate-reverse;
 }
@@ -499,6 +511,14 @@ button:active {
   background: rgb(255 255 255 / 16%);
   border: 1px solid rgb(255 255 255 / 30%);
 }
+.showcase-logo {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  border-radius: 11px;
+  background: rgb(255 255 255 / 92%);
+  padding: 4px;
+}
 .showcase-copy h2 {
   margin: 0 0 14px;
   font-size: clamp(30px, 3.2vw, 44px);
@@ -540,133 +560,74 @@ button:active {
     backdrop-filter: blur(14px);
   }
 }
-.card-progress {
-  top: 0;
-  left: 0;
-  width: 300px;
+/* One app preview image in a floating glass frame (tilts slightly on hover-capable screens). */
+.shot {
+  position: relative;
+  display: block;
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 8px;
+  border-radius: 20px;
   transform: rotate(-2deg);
+  transition: transform 0.4s ease;
 }
-.card-timeline {
-  top: 120px;
-  right: 0;
-  width: 250px;
-  transform: rotate(2deg);
-  animation-delay: -2s;
+.shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 420px;
+  object-fit: cover;
+  object-position: top;
+  border-radius: 14px;
 }
-.card-approval {
-  top: 228px;
-  left: 40px;
-  width: 270px;
+@media (hover: hover) and (min-width: 1024px) {
+  .preview:hover .shot {
+    transform: perspective(900px) rotateY(-5deg) rotateX(3deg) rotate(-1deg);
+  }
+}
+/* Generic feature chips, shown when the app has no preview image. */
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chip {
+  position: relative;
   flex-direction: row;
   align-items: center;
+  gap: 12px;
+  width: fit-content;
+  font-size: 15px;
+  font-weight: 700;
+}
+.chip:nth-child(1) {
+  transform: rotate(-1.5deg);
+}
+.chip:nth-child(2) {
+  margin-left: 48px;
+  transform: rotate(1.5deg);
+  animation-delay: -2s;
+}
+.chip:nth-child(3) {
+  margin-left: 16px;
   transform: rotate(-1deg);
   animation-delay: -4s;
+}
+.chip-icon {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 18%);
 }
 @keyframes float {
   to {
     translate: 0 -10px;
   }
-}
-.glass-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.glass-title {
-  font-size: 14px;
-  font-weight: 700;
-}
-.glass-meta {
-  font-size: 12px;
-  color: rgb(255 255 255 / 85%);
-}
-.pill {
-  padding: 2px 8px;
-  border-radius: 9999px;
-  font-size: 11px;
-  font-weight: 700;
-}
-.pill-ok {
-  color: #064e3b;
-  background: #a7f3d0;
-}
-.bar {
-  height: 8px;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: rgb(255 255 255 / 22%);
-}
-.bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #67e8f9, #ffffff);
-}
-.step {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 13px;
-  color: rgb(255 255 255 / 85%);
-}
-.step .dot {
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  border: 2px solid rgb(255 255 255 / 60%);
-  border-radius: 9999px;
-}
-.step.done .dot {
-  background: #34d399;
-  border-color: #34d399;
-}
-.step.now {
-  color: #ffffff;
-  font-weight: 700;
-}
-.step.now .dot {
-  background: #ffffff;
-  box-shadow: 0 0 0 4px rgb(255 255 255 / 25%);
-}
-.avatars {
-  display: flex;
-}
-.avatars span {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  margin-left: -8px;
-  border: 2px solid rgb(255 255 255 / 70%);
-  border-radius: 9999px;
-  font-size: 10px;
-  font-weight: 800;
-  color: #00505f;
-  background: #cffafe;
-}
-.avatars span:first-child {
-  margin-left: 0;
-}
-.avatars span:nth-child(2) {
-  background: #ede9fe;
-  color: #4c1d95;
-}
-.avatars span:nth-child(3) {
-  background: #fef3c7;
-  color: #78350f;
-}
-.card-approval .glass-title {
-  flex: 1;
-  font-size: 13px;
-}
-.mini-btn {
-  padding: 6px 12px;
-  border-radius: 10px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #005a6b;
-  background: #ffffff;
 }
 .showcase-foot {
   display: flex;
@@ -746,9 +707,27 @@ button[aria-busy="true"] {
     font-size: 24px;
   }
   .showcase-copy p,
-  .preview,
-  .showcase-foot {
+  .showcase-foot,
+  .chips {
     display: none;
+  }
+  /* The app's preview image stays visible as a smaller floating frame; chips do not. */
+  .preview {
+    flex: none;
+    min-height: 0;
+  }
+  .preview:not(:has(.shot)) {
+    display: none;
+  }
+  .shot {
+    max-width: min(420px, 92%);
+    margin: 6px auto 0;
+    padding: 6px;
+    border-radius: 16px;
+  }
+  .shot img {
+    max-height: 210px;
+    border-radius: 11px;
   }
   .orb {
     filter: blur(36px);
@@ -770,10 +749,6 @@ button[aria-busy="true"] {
     padding: 0 0 24px;
     /* Transparent where the card's rounded corners overlap the header, white below. */
     background: linear-gradient(transparent 28px, var(--card) 28px);
-  }
-  .card,
-  .card-wide {
-    flex: 1;
   }
   .caption {
     flex-wrap: wrap;
@@ -808,5 +783,8 @@ button[aria-busy="true"] {
   .glass,
   .card {
     animation: none;
+  }
+  .shot {
+    transition: none;
   }
 }

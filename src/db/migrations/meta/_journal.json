@@ -29,6 +29,13 @@
       "when": 1796204075637,
       "tag": "0003_service_client_credentials",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796227172680,
+      "tag": "0004_majestic_winter_soldier",
+      "breakpoints": true
     }
   ]
 }

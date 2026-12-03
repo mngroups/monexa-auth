@@ -3,6 +3,8 @@ import { MESSAGES } from "@mono/server-kit";
 /** Auth-service copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_AUTH = {
   noAppAccess: "Anda tidak memiliki akses ke aplikasi ini",
+  noAppAccessSwitch:
+    "Akun ini tidak memiliki akses ke aplikasi ini. Silakan masuk dengan akun lain.",
   passwordChangeRequired: "Anda harus mengganti password terlebih dahulu",
   orgNotEligible: "Anda tidak memiliki akses ke organisasi ini",
   resetNotAllowed:
@@ -12,6 +14,11 @@ export const MESSAGES_AUTH = {
   logoMissing: "File logo wajib diunggah.",
   logoInvalidType: "Logo harus berupa PNG, JPG, atau WebP.",
   logoTooLarge: "Ukuran logo maksimal 512 KB.",
+  imageMissing: "File gambar wajib diunggah.",
+  imageInvalidType: "Gambar harus berupa PNG, JPG, atau WebP.",
+  previewTooLarge: "Ukuran gambar pratinjau maksimal 1,5 MB.",
+  colorInvalid: "Format warna harus #rrggbb",
+  colorTooLight: "Warna terlalu terang untuk teks putih",
   appNotFound: "Aplikasi tidak ditemukan",
   roleNotFound: "Role tidak ditemukan",
   userNotFound: "User tidak ditemukan",
@@ -44,9 +51,11 @@ export const MESSAGES_AUTH = {
   forgotPasswordHint: "Lupa password? Hubungi admin organisasi Anda.",
   adminConsole: "Admin Console",
   poweredBy: "Didukung oleh Monexa",
-  showcaseTitle: "Pantau project Anda, kapan saja.",
-  showcaseBody:
-    "Satu akun Monexa untuk semua layanan Anda: progres, persetujuan, dan file dalam satu tempat.",
+  showcaseDefaultTitle: "Satu akun untuk semua layanan Monexa.",
+  showcaseDefaultBody: "Masuk sekali, buka semua aplikasi yang Anda gunakan.",
+  featureOneAccount: "Satu akun, semua aplikasi",
+  featurePerOrg: "Akses per organisasi",
+  featureSso: "Masuk aman (SSO)",
   secureSignIn: "Masuk aman dengan Monexa",
   showPassword: "Tampilkan password",
   hidePassword: "Sembunyikan password",

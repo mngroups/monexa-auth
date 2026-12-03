@@ -7,6 +7,8 @@ const ASSETS: Record<string, string> = {
   "monexa-theme.css": "text/css; charset=utf-8",
   "auto-submit.js": "text/javascript; charset=utf-8",
   "sign-in.js": "text/javascript; charset=utf-8",
+  "favicon.png": "image/png",
+  "apple-touch-icon.png": "image/png",
 };
 
 const dir = new URL("../../../public-assets/", import.meta.url);
@@ -32,8 +34,17 @@ export function assetUrls(): Record<string, string> {
   return Object.fromEntries([...files.keys()].map((name) => [name, assetUrl(name)]));
 }
 
-/** Serves `/assets/<file>` for the allow-listed files. */
+/** Serves `/assets/<file>` for the allow-listed files, and `/favicon.ico`. */
 export async function interactionAssets(app: FastifyInstance): Promise<void> {
+  // Browsers ask for /favicon.ico on their own (e.g. on JSON or provider pages without our
+  // <link>): answer with the PNG icon rather than a 404.
+  app.get("/favicon.ico", { schema: { hide: true } }, async (_request, reply) => {
+    const icon = files.get("favicon.png");
+    /* v8 ignore next -- @preserve favicon.png is in ASSETS, read at load */
+    if (!icon) return reply.callNotFound();
+    return reply.type(icon.type).header("cache-control", "public, max-age=86400").send(icon.body);
+  });
+
   // Not a JSON API route: static files, so no Zod schemas and no envelope.
   app.get<{ Params: { file: string }; Querystring: { v?: string } }>(
     "/assets/:file",
