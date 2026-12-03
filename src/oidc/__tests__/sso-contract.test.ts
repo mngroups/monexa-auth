@@ -973,7 +973,12 @@ describe("grants never escape the central session", () => {
 
     const again = await authorize(s.b, s.kit, { prompt: "login" });
     const res = await s.b.post(again.next, login(again.next, other.email));
-    const code = await codeThroughForms(s.b, res, again.state);
+    // The provider's logout form for the old account: the chain after it ends at the app's
+    // callback, so its origin must be allowed or the browser stops on a blank page.
+    const switching = await s.b.get(location(res));
+    expect(switching.status).toBe(200);
+    expect(formAction(switching)).toBe(`'self' ${new URL(FE_CALLBACK).origin}`);
+    const code = await codeThroughForms(s.b, switching, again.state);
     const tokens = await exchange(s.kit, code, again.verifier);
     expect(tokens.statusCode).toBe(200);
     expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: other.id });
