@@ -827,6 +827,23 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect(bare.headers.get("cache-control")).toBe("public, max-age=3600");
   });
 
+  it("links the Monexa favicon and answers /favicon.ico with it", async () => {
+    const { kit } = await scenario();
+    const b = new Browser();
+    const html = await (await b.get((await authorize(b, kit)).next)).text();
+    const icon = /<link rel="icon"[^>]*href="(\/assets\/favicon\.png\?v=[0-9a-f]{12})"/.exec(
+      html
+    )?.[1];
+    expect(icon).toBeDefined();
+    expect(html).toMatch(/<link rel="apple-touch-icon" href="\/assets\/apple-touch-icon\.png\?v=/);
+    const png = await fetch(`${origin}${icon}`);
+    expect(png.headers.get("content-type")).toBe("image/png");
+    const ico = await fetch(`${origin}/favicon.ico`);
+    expect(ico.status).toBe(200);
+    expect(ico.headers.get("content-type")).toBe("image/png");
+    expect(ico.headers.get("cache-control")).toBe("public, max-age=86400");
+  });
+
   it("serves the theme CSS and renders provider errors as an Indonesian page", async () => {
     const css = await fetch(`${origin}/assets/monexa-theme.css`);
     expect(css.status).toBe(200);

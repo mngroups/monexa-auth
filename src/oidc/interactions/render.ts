@@ -18,6 +18,8 @@ const ASSET_URLS = {
   theme: assetUrl("monexa-theme.css"),
   autoSubmit: assetUrl("auto-submit.js"),
   signIn: assetUrl("sign-in.js"),
+  favicon: assetUrl("favicon.png"),
+  appleTouchIcon: assetUrl("apple-touch-icon.png"),
 };
 const eta = new Eta({ views: root, cache: true });
 

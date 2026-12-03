@@ -6,6 +6,8 @@
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light">
   <title><%= it.title %> · Monexa</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="<%= it.assets.favicon %>">
+  <link rel="apple-touch-icon" href="<%= it.assets.appleTouchIcon %>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap">
