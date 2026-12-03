@@ -65,6 +65,31 @@ describe("oidc adapter", () => {
     await expect(tokens.consume("rt1")).rejects.toMatchObject({ error: "invalid_grant" });
   });
 
+  it("accepts a refresh token again only inside the reuse window", async () => {
+    const graced = createAdapter(db, { clientSecretKey: key, refreshReuseGraceSeconds: 30 })(
+      "RefreshToken"
+    );
+    await graced.upsert("rt-g", { jti: "rt-g", grantId: "g1" }, 60);
+    await graced.consume("rt-g");
+    expect((await graced.find("rt-g"))?.consumed).toBeUndefined();
+    await graced.consume("rt-g");
+    const first = (await row("RefreshToken", "rt-g"))?.consumedAt;
+    await db
+      .update(oidcStore)
+      .set({ consumedAt: new Date(Date.now() - 31_000) })
+      .where(eq(oidcStore.id, "rt-g"));
+    expect(typeof (await graced.find("rt-g"))?.consumed).toBe("number");
+    await expect(graced.consume("rt-g")).rejects.toMatchObject({ error: "invalid_grant" });
+    expect(first).toBeInstanceOf(Date);
+    // Other models never get a window.
+    const codes = createAdapter(db, { clientSecretKey: key, refreshReuseGraceSeconds: 30 })(
+      "AuthorizationCode"
+    );
+    await codes.upsert("c-g", { jti: "c-g" }, 60);
+    await codes.consume("c-g");
+    await expect(codes.consume("c-g")).rejects.toMatchObject({ error: "invalid_grant" });
+  });
+
   it("destroys a row and revokes every row of a grant", async () => {
     const tokens = adapterFor("RefreshToken");
     await tokens.upsert("rt-a", { jti: "rt-a", grantId: "g-x" }, 60);
