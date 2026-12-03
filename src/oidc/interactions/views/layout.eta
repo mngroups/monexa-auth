@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light">
   <title><%= it.title %> · Monexa</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,23 +12,51 @@
   <link rel="stylesheet" href="<%= it.assets.theme %>">
 <% if (it.autoSubmit) { %>
   <script src="<%= it.assets.autoSubmit %>" defer></script>
+<% } else { %>
+  <script src="<%= it.assets.signIn %>" defer></script>
 <% } %>
 </head>
 <body>
+  <div class="shell">
+  <aside class="showcase" aria-hidden="true">
+    <div class="aurora"><span class="orb orb-1"></span><span class="orb orb-2"></span><span class="orb orb-3"></span></div>
+    <div class="dots"></div>
+    <div class="showcase-inner">
+      <div class="showcase-brand">
+        <span class="showcase-mark"><svg width="22" height="22" viewBox="0 0 32 32" fill="none"><path d="M6 24V9l10 9 10-9v15" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
+        <span>Monexa</span>
+      </div>
+      <div class="showcase-copy">
+        <h2><%= it.m.showcaseTitle %></h2>
+        <p><%= it.m.showcaseBody %></p>
+      </div>
+      <div class="preview">
+        <div class="glass card-progress">
+          <div class="glass-row"><span class="glass-title">Portal Klien</span><span class="pill pill-ok">Sesuai jadwal</span></div>
+          <div class="bar"><span style="width:72%"></span></div>
+          <div class="glass-meta">72% selesai · 3 dari 4 milestone</div>
+        </div>
+        <div class="glass card-timeline">
+          <div class="step done"><span class="dot"></span>Desain disetujui</div>
+          <div class="step now"><span class="dot"></span>Pengembangan</div>
+          <div class="step"><span class="dot"></span>UAT · Kamis 14:00</div>
+        </div>
+        <div class="glass card-approval">
+          <div class="avatars"><span>RN</span><span>AD</span><span>BS</span></div>
+          <div class="glass-title">Milestone siap ditinjau</div>
+          <span class="mini-btn">Tinjau</span>
+        </div>
+      </div>
+      <p class="showcase-foot"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg><%= it.m.secureSignIn %></p>
+    </div>
+  </aside>
   <div class="page">
     <main class="card<%= it.wide ? " card-wide" : "" %>">
       <span class="grab" aria-hidden="true"></span>
       <div class="brand-block">
 <% if (it.brand) { %>
 <% const logoUrl = "/branding/orgs/" + encodeURIComponent(it.brand.slug) + "/logo"; %>
-<% if (it.brand.hasDark) { %>
-        <picture>
-          <source media="(prefers-color-scheme: dark)" srcset="<%= logoUrl %>?variant=dark">
-          <img class="brand-logo" src="<%= logoUrl %>" alt="<%= it.brand.name %>">
-        </picture>
-<% } else { %>
         <img class="brand-logo" src="<%= logoUrl %>" alt="<%= it.brand.name %>">
-<% } %>
 <% } else { %>
         <div class="brand" role="img" aria-label="Monexa">
           <span class="brand-mark"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 24V9l10 9 10-9v15" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
@@ -49,7 +78,8 @@
 <% } %>
       <%~ it.body %>
     </main>
-    <p class="caption"><%= it.m.poweredBy %></p>
+    <p class="caption"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg><%= it.m.secureSignIn %> · <%= it.m.poweredBy %></p>
+  </div>
   </div>
 </body>
 </html>
