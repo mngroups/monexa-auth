@@ -40,7 +40,8 @@ export const MESSAGES_AUTH = {
   adminConsole: "Admin Console",
   poweredBy: "Didukung oleh Monexa",
   showcaseTitle: "Pantau project Anda, kapan saja.",
-  showcaseBody: "Satu akun Monexa untuk semua layanan Anda: progres, persetujuan, dan file dalam satu tempat.",
+  showcaseBody:
+    "Satu akun Monexa untuk semua layanan Anda: progres, persetujuan, dan file dalam satu tempat.",
   secureSignIn: "Masuk aman dengan Monexa",
   showPassword: "Tampilkan password",
   hidePassword: "Sembunyikan password",

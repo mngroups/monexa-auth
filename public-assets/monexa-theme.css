@@ -194,7 +194,10 @@ input[type="password"] {
   border: 1px solid var(--input);
   border-radius: var(--radius);
   outline: none;
-  transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    background 0.15s;
 }
 input[type="text"]:hover,
 input[type="password"]:hover {
@@ -330,7 +333,10 @@ button {
   border-radius: var(--radius);
   box-shadow: 0 8px 20px rgb(0 151 178 / 28%);
   cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s,
+    filter 0.15s;
 }
 button:hover {
   filter: brightness(1.05);
@@ -379,7 +385,6 @@ button:active {
   word-break: break-word;
 }
 
-
 /* ---------- Split screen: brand showcase + form ---------- */
 .shell {
   display: grid;
@@ -404,7 +409,12 @@ button:active {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: linear-gradient(90deg, rgb(0 40 52 / 45%) 0%, rgb(0 40 52 / 10%) 60%, transparent 100%);
+  background: linear-gradient(
+    90deg,
+    rgb(0 40 52 / 45%) 0%,
+    rgb(0 40 52 / 10%) 60%,
+    transparent 100%
+  );
 }
 
 .aurora {
