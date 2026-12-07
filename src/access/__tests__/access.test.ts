@@ -86,7 +86,7 @@ describe("resolveAccess", () => {
     const res = await resolveAccess(db, { userId: user.id, appId: app.id, adminClientId });
     expect(res).toEqual({
       ok: true,
-      org: { id: org.id, name: org.name },
+      org: { id: org.id, name: org.name, slug: org.slug },
       permissions: ["a:read", "a:write", "b:read"],
     });
   });
@@ -118,7 +118,7 @@ describe("resolveAccess", () => {
     });
     expect(res).toEqual({
       ok: true,
-      org: { id: org.id, name: org.name },
+      org: { id: org.id, name: org.name, slug: org.slug },
       permissions: ["platform:all"],
     });
   });

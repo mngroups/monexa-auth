@@ -5,7 +5,7 @@ import { isPlatformPermission } from "../permissions.js";
 import { type AccessOptions, eligibleOrgs, isPlatformAdminOnAdminApp } from "./eligibility.js";
 
 export type AccessResult =
-  | { ok: true; org: { id: string; name: string }; permissions: string[] }
+  | { ok: true; org: { id: string; name: string; slug: string }; permissions: string[] }
   | { ok: false; reason: "no_app_access" | "org_not_eligible" };
 
 /**
@@ -26,7 +26,7 @@ export async function resolveAccess(
   const first = orgs[0];
   if (!first) return { ok: false, reason: "no_app_access" };
 
-  let picked: { id: string; name: string };
+  let picked: { id: string; name: string; slug: string };
   if (p.orgId) {
     const chosen = orgs.find((o) => o.id === p.orgId);
     if (!chosen) return { ok: false, reason: "org_not_eligible" };
@@ -34,7 +34,7 @@ export async function resolveAccess(
   } else {
     picked = orgs.find((o) => o.id === p.lastOrgId) ?? first;
   }
-  const org = { id: picked.id, name: picked.name };
+  const org = { id: picked.id, name: picked.name, slug: picked.slug };
 
   const rows = await db
     .selectDistinct({ permission: rolePermissions.permission })

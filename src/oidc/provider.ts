@@ -185,6 +185,7 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
         ...(profile?.username && { preferred_username: profile.username }),
         org_id: access.org.id,
         org_name: access.org.name,
+        org_slug: access.org.slug,
         permissions: access.permissions,
       };
     },
