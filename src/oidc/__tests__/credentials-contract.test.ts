@@ -229,6 +229,7 @@ describe("credentials contract (kit auth plugin → monexa-auth)", () => {
     expect(claims).toMatchObject({
       org_id: orgA.id,
       org_name: "Alpha",
+      org_slug: orgA.slug,
       permissions: ["example.item:view"],
     });
     expect((await getUser(db, user.id)).lastOrgId).toBe(orgA.id);
