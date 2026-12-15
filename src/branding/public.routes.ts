@@ -5,6 +5,8 @@ import type { Db } from "../db/client.js";
 import { APP_IMAGE_KINDS } from "../db/schema/index.js";
 import { findImageByClientId } from "./app-branding.repository.js";
 import { findLogoBySlug, type LogoVariant } from "./logo.repository.js";
+import { activeOrgTheme } from "./org-theme.repository.js";
+import { orgThemeSchema, toTheme } from "./org-theme.service.js";
 
 export const LOGO_PATH = (slug: string) => `/branding/orgs/${encodeURIComponent(slug)}/logo`;
 
@@ -39,6 +41,25 @@ export async function brandingPublicRoutes(app: FastifyInstance, { db }: { db: D
         .header("cross-origin-resource-policy", "cross-origin");
       if (request.headers["if-none-match"] === etag) return reply.code(304).send();
       return reply.type(logo.mime).send(logo.content);
+    }
+  );
+
+  // An org's app theme, read by the apps' servers. By id: apps know the active org's id, and a
+  // slug can be renamed. Plain JSON, no envelope: a public asset like the logos.
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/branding/org-themes/:orgId",
+    {
+      schema: {
+        hide: true,
+        params: z.object({ orgId: z.string().max(100) }),
+        response: { 200: orgThemeSchema },
+      },
+    },
+    async (request, reply) => {
+      const id = z.uuid().safeParse(request.params.orgId);
+      const theme = id.success ? await activeOrgTheme(db, id.data) : undefined;
+      if (theme === undefined) return reply.callNotFound();
+      return reply.header("cache-control", "public, max-age=300").send(toTheme(theme));
     }
   );
 

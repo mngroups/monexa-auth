@@ -156,6 +156,7 @@ describe("GET /org/branding", () => {
       name: h.orgA.name,
       logo: null,
       logoDark: null,
+      theme: { mode: "light", heroColor: null },
     });
     expect((await upload(token)).statusCode).toBe(200);
     const meta = { etag: expect.any(String), updatedAt: expect.any(String) };
