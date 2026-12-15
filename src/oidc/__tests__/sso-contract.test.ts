@@ -90,6 +90,13 @@ class Browser {
     return this.request(url);
   }
 
+  /** Drops cookies by name prefix, e.g. to act as a browser from before they existed. */
+  forget(prefix: string) {
+    for (const name of this.cookies.keys()) {
+      if (name.startsWith(prefix)) this.cookies.delete(name);
+    }
+  }
+
   post(url: string, fields: Record<string, string>) {
     return this.request(url, {
       method: "POST",
@@ -1092,8 +1099,11 @@ describe("grants never escape the central session", () => {
 });
 
 /** App A on the user's account, then app B switched to `other`'s account in the same browser. */
-async function twoAccounts() {
+async function twoAccounts(
+  before: (s: Awaited<ReturnType<typeof signedIntoTwoApps>>) => Promise<void> = async () => {}
+) {
   const s = await signedIntoTwoApps();
+  await before(s);
   const other = await seedUser(db, { passwordHash, name: "Sari" });
   await addMember(db, other.id, s.orgA.id);
   const signIn = async (kit: FastifyInstance, email: string) => {
@@ -1208,6 +1218,23 @@ describe("apps on different accounts in one browser", () => {
     await endSessionFrom(s.b, s.kitB);
     expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(401);
     expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("an abandoned logout page does not sign the app out at a later account change", async () => {
+    const s = await twoAccounts(async ({ b, kit }) => {
+      const out = await kit.inject({ method: "POST", url: "/v1/auth/logout", payload: {} });
+      expect((await b.get(out.json().data.end_session_url)).status).toBe(200);
+    });
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("records the apps of a browser that signed in before the records existed", async () => {
+    const s = await twoAccounts(async ({ b }) => b.forget("_monexa_app."));
+    const at = await authorize(s.b, s.kit);
+    expect(await (await s.b.get(at.next)).text()).toContain('value="continue-account"');
+    await endSessionFrom(s.b, s.kit);
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
   });
 
   it("logs an account out of the apps it used before a switch away and back", async () => {

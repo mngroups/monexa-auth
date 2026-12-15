@@ -26,13 +26,15 @@ import type { ViewName } from "./render.js";
 
 export type Interaction = Awaited<ReturnType<Provider["interactionDetails"]>>;
 
+type Session = NonNullable<Awaited<ReturnType<Provider["Session"]["findByUid"]>>>;
+
 export type InteractionDeps = { db: Db; env: Env; provider: Provider };
 export type Audit = { ip?: string; userAgent?: string };
 
 /** What the route does next: render a page, or finish the interaction (back to the provider). */
 export type Outcome =
   | { kind: "render"; view: ViewName; status: number; data: Record<string, unknown> }
-  | { kind: "finish"; result: InteractionResults; signIn: AppSignIn };
+  | { kind: "finish"; result: InteractionResults; signIns: SignIns };
 
 /** Form fields of the interaction pages (all optional: a form can be tampered with). */
 export type InteractionForm = {
@@ -64,7 +66,8 @@ type Ctx = InteractionDeps & {
   interaction: Interaction;
   client: Client;
   audit: Audit;
-  /** This app's last sign-in in this browser. */
+  signIns: SignIns;
+  /** This app's entry in `signIns`. */
   previous: AppSignIn | undefined;
 };
 
@@ -124,7 +127,7 @@ export async function showInteraction(
   const client = await loadClient(deps, interaction);
   if (!client) return clientGone(interaction);
   const previous = signIns.get(client.clientId);
-  const ctx: Ctx = { ...deps, interaction, client, audit, previous };
+  const ctx: Ctx = { ...deps, interaction, client, audit, signIns, previous };
 
   const state = stateOf(interaction);
   if (state) return continueFrom(ctx, state);
@@ -177,7 +180,7 @@ export async function submitInteraction(
   const client = await loadClient(deps, interaction);
   if (!client) return clientGone(interaction);
   const previous = signIns.get(client.clientId);
-  const ctx: Ctx = { ...deps, interaction, client, audit, previous };
+  const ctx: Ctx = { ...deps, interaction, client, audit, signIns, previous };
   const state = stateOf(interaction);
 
   if (form.step === "login") return loginStep(ctx, form);
@@ -306,11 +309,9 @@ async function pickerPage(
  * changes account). Other apps keep their grants, even when the account changes: signing in
  * to one app must not sign another one out.
  */
-async function replacedGrantIds(ctx: Ctx): Promise<Set<string>> {
+async function replacedGrantIds(ctx: Ctx, session: Session | undefined): Promise<Set<string>> {
   const { clientId } = ctx.client;
   const ids = new Set<string>();
-  const uid = ctx.interaction.session?.uid;
-  const session = uid ? await ctx.provider.Session.findByUid(uid) : undefined;
   const current = session?.grantIdFor(clientId);
   if (current) ids.add(current);
   if (ctx.previous) {
@@ -320,6 +321,26 @@ async function replacedGrantIds(ctx: Ctx): Promise<Set<string>> {
     }
   }
   return ids;
+}
+
+/**
+ * Another account is signing in: the provider now drops the central session. Keeps its other
+ * apps signed in and remembered. Returns the records this browser lacks (it signed in before
+ * they existed), so those apps still confirm a change of account and log out the right one.
+ */
+async function leaveSession(ctx: Ctx, session: Session): Promise<Map<string, AppSignIn>> {
+  const missing = new Map<string, AppSignIn>();
+  for (const [clientId, authorization] of Object.entries(session.authorizations ?? {})) {
+    // A logout page that was opened but never confirmed cleared this; the provider would
+    // then revoke the grant along with the session.
+    authorization.persistsLogout = true;
+    const { grantId } = authorization;
+    if (session.accountId && grantId && !ctx.signIns.has(clientId)) {
+      missing.set(clientId, { accountId: session.accountId, grantId });
+    }
+  }
+  await session.persist();
+  return missing;
 }
 
 /** Resolves access for the org, creates the Grant (with `orgId`, `openid`) and finishes. */
@@ -345,7 +366,9 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
     return pickerPage(ctx, state, orgs, MESSAGES_AUTH.orgNotEligible);
   }
 
-  for (const grantId of await replacedGrantIds(ctx)) {
+  const uid = ctx.interaction.session?.uid;
+  const session = uid ? await ctx.provider.Session.findByUid(uid) : undefined;
+  for (const grantId of await replacedGrantIds(ctx, session)) {
     await revokeGrant(ctx.provider, grantId);
   }
 
@@ -358,6 +381,10 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
   grant.orgId = access.org.id;
   grant.addOIDCScope("openid");
   const grantId = await grant.save();
+
+  const changesAccount = session?.accountId && session.accountId !== user.id;
+  const signIns = changesAccount ? await leaveSession(ctx, session) : new Map<string, AppSignIn>();
+  signIns.set(ctx.client.clientId, { accountId: user.id, grantId });
 
   await ctx.db.update(users).set({ lastOrgId: access.org.id }).where(eq(users.id, user.id));
   if (state.passwordLogin) {
@@ -374,6 +401,6 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
   return {
     kind: "finish",
     result: { login: { accountId: user.id }, consent: { grantId } },
-    signIn: { accountId: user.id, grantId },
+    signIns,
   };
 }

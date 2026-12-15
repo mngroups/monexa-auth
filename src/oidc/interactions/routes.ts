@@ -89,11 +89,13 @@ async function respond(
     );
   }
   reply.hijack();
-  const cookie = appSignInCookie(interaction.params.client_id as string, outcome.signIn, {
-    keys: deps.env.OIDC_COOKIE_KEYS,
-    secure: deps.env.OIDC_ISSUER.startsWith("https:"),
-  });
-  reply.raw.appendHeader("set-cookie", cookie);
+  for (const [clientId, signIn] of outcome.signIns) {
+    const cookie = appSignInCookie(clientId, signIn, {
+      keys: deps.env.OIDC_COOKIE_KEYS,
+      secure: deps.env.OIDC_ISSUER.startsWith("https:"),
+    });
+    reply.raw.appendHeader("set-cookie", cookie);
+  }
   await deps.provider.interactionFinished(request.raw, reply.raw, outcome.result, {
     mergeWithLastSubmission: false,
   });
