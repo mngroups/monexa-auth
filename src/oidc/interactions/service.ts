@@ -13,6 +13,7 @@ import { MESSAGES_AUTH } from "../../messages.js";
 import { findUserByIdentifier } from "../../users/lookup.js";
 import { newPasswordError } from "../../users/password-policy.js";
 import { checkPasswordLogin, hashPassword } from "../../users/passwords.js";
+import type { AppSignIn } from "../app-sign-ins.js";
 import {
   appClient,
   type GrantRefusal,
@@ -31,7 +32,7 @@ export type Audit = { ip?: string; userAgent?: string };
 /** What the route does next: render a page, or finish the interaction (back to the provider). */
 export type Outcome =
   | { kind: "render"; view: ViewName; status: number; data: Record<string, unknown> }
-  | { kind: "finish"; result: InteractionResults };
+  | { kind: "finish"; result: InteractionResults; signIn: AppSignIn };
 
 /** Form fields of the interaction pages (all optional: a form can be tampered with). */
 export type InteractionForm = {
@@ -46,11 +47,26 @@ export type InteractionForm = {
 
 /**
  * Progress kept on the Interaction itself (in the store, never in memory): who signed in,
- * whether by password in this interaction, and whether a password change is still owed.
+ * whether by password in this interaction, whether the app's change of account must still be
+ * confirmed, and whether a password change is still owed.
  */
-type FlowState = { accountId: string; passwordLogin: boolean; changePassword?: boolean };
+type FlowState = {
+  accountId: string;
+  passwordLogin: boolean;
+  confirmAccount?: boolean;
+  changePassword?: boolean;
+};
 
-type Ctx = InteractionDeps & { interaction: Interaction; client: Client; audit: Audit };
+/** Each app's last sign-in in this browser, by client id (see `app-sign-ins.ts`). */
+type SignIns = ReadonlyMap<string, AppSignIn>;
+
+type Ctx = InteractionDeps & {
+  interaction: Interaction;
+  client: Client;
+  audit: Audit;
+  /** This app's last sign-in in this browser. */
+  previous: AppSignIn | undefined;
+};
 
 function render(ctx: Ctx, view: ViewName, data: Record<string, unknown> = {}, status = 200) {
   return { kind: "render", view, status, data: { uid: ctx.interaction.uid, ...data } } as const;
@@ -102,14 +118,16 @@ function clientGone(interaction: Interaction): Outcome {
 export async function showInteraction(
   deps: InteractionDeps,
   interaction: Interaction,
-  audit: Audit
+  audit: Audit,
+  signIns: SignIns
 ): Promise<Outcome> {
   const client = await loadClient(deps, interaction);
   if (!client) return clientGone(interaction);
-  const ctx: Ctx = { ...deps, interaction, client, audit };
+  const previous = signIns.get(client.clientId);
+  const ctx: Ctx = { ...deps, interaction, client, audit, previous };
 
   const state = stateOf(interaction);
-  if (state) return state.changePassword ? render(ctx, "change-password") : orgStep(ctx, state);
+  if (state) return continueFrom(ctx, state);
 
   // A central session already exists (another app, or a remembered grant that no longer
   // fits): no password again, but the user must still be active and pick the org.
@@ -117,15 +135,35 @@ export async function showInteraction(
   if (sessionAccount) {
     const user = await activeUser(deps.db, sessionAccount);
     if (!user) return render(ctx, "login");
+    // Not a dead end: the login form, so another account can sign in to this app.
+    if ((await orgsOf(ctx, user.id)).length === 0) {
+      const error = MESSAGES_AUTH.noAppAccessCurrent(user.email, appName(client));
+      return render(ctx, "login", { error }, 403);
+    }
     const next: FlowState = {
       accountId: user.id,
       passwordLogin: false,
+      // The app was on another account: never move it to the session's one silently.
+      ...(ctx.previous && ctx.previous.accountId !== user.id ? { confirmAccount: true } : {}),
       ...(user.mustChangePassword ? { changePassword: true } : {}),
     };
     await saveState(interaction, next);
-    return next.changePassword ? render(ctx, "change-password") : orgStep(ctx, next);
+    return continueFrom(ctx, next);
   }
   return render(ctx, "login");
+}
+
+const appName = (client: Client) => client.clientName ?? client.clientId;
+
+/** The page for the first thing the signed-in user still has to do. */
+async function continueFrom(ctx: Ctx, state: FlowState): Promise<Outcome> {
+  if (state.confirmAccount) {
+    const user = await activeUser(ctx.db, state.accountId);
+    if (!user) return render(ctx, "login");
+    const account = { name: user.name, email: user.email };
+    return render(ctx, "confirm-account", { account, appName: appName(ctx.client) });
+  }
+  return state.changePassword ? render(ctx, "change-password") : orgStep(ctx, state);
 }
 
 /** POST: applies one form step and returns the next page (or the finished result). */
@@ -133,22 +171,30 @@ export async function submitInteraction(
   deps: InteractionDeps,
   interaction: Interaction,
   form: InteractionForm,
-  audit: Audit
+  audit: Audit,
+  signIns: SignIns
 ): Promise<Outcome> {
   const client = await loadClient(deps, interaction);
   if (!client) return clientGone(interaction);
-  const ctx: Ctx = { ...deps, interaction, client, audit };
+  const previous = signIns.get(client.clientId);
+  const ctx: Ctx = { ...deps, interaction, client, audit, previous };
   const state = stateOf(interaction);
 
   if (form.step === "login") return loginStep(ctx, form);
-  if (form.step === "change-password" && state?.changePassword) {
+  if (form.step === "other-account") return render(ctx, "login");
+  if (form.step === "continue-account" && state?.confirmAccount) {
+    const confirmed: FlowState = { ...state, confirmAccount: false };
+    await saveState(interaction, confirmed);
+    return continueFrom(ctx, confirmed);
+  }
+  if (form.step === "change-password" && state?.changePassword && !state.confirmAccount) {
     return changePasswordStep(ctx, state, form);
   }
-  if (form.step === "select-org" && state && !state.changePassword) {
+  if (form.step === "select-org" && state && !state.changePassword && !state.confirmAccount) {
     return finish(ctx, state, form.org_id ?? "");
   }
   // A step out of order (back button, tampering): show where the interaction stands.
-  return showInteraction(deps, interaction, audit);
+  return showInteraction(deps, interaction, audit, signIns);
 }
 
 async function loginStep(ctx: Ctx, form: InteractionForm): Promise<Outcome> {
@@ -223,11 +269,14 @@ async function changePasswordStep(
   return orgStep(ctx, done);
 }
 
-/** An eligible `org_hint` or a single eligible org is used directly; otherwise the picker. */
-async function orgStep(ctx: Ctx, state: FlowState): Promise<Outcome> {
-  const orgs = await eligibleOrgs(ctx.db, state.accountId, appClient(ctx.client).app_id, {
+const orgsOf = (ctx: Ctx, userId: string) =>
+  eligibleOrgs(ctx.db, userId, appClient(ctx.client).app_id, {
     adminClientId: ctx.env.ADMIN_CLIENT_ID,
   });
+
+/** An eligible `org_hint` or a single eligible org is used directly; otherwise the picker. */
+async function orgStep(ctx: Ctx, state: FlowState): Promise<Outcome> {
+  const orgs = await orgsOf(ctx, state.accountId);
   const hint = ctx.interaction.params.org_hint;
   const direct =
     orgs.find((o) => matchesOrgHint(o, hint)) ?? (orgs.length === 1 ? orgs[0] : undefined);
@@ -252,22 +301,25 @@ async function pickerPage(
 }
 
 /**
- * Grants of this browser's session that the sign-in being finished replaces: this app's grant
- * (the session remembers one per app), or every app's grant when another account signs in.
- * The provider then logs the old account out without revoking them (our authorizations persist
- * logout), so revoke them here or their refresh tokens would outlive the session.
+ * This app's grants in this browser, which the sign-in being finished replaces: the one the
+ * central session remembers, and the recorded one (the session forgets it when another app
+ * changes account). Other apps keep their grants, even when the account changes: signing in
+ * to one app must not sign another one out.
  */
-async function replacedGrantIds(ctx: Ctx, accountId: string): Promise<string[]> {
+async function replacedGrantIds(ctx: Ctx): Promise<Set<string>> {
+  const { clientId } = ctx.client;
+  const ids = new Set<string>();
   const uid = ctx.interaction.session?.uid;
   const session = uid ? await ctx.provider.Session.findByUid(uid) : undefined;
-  if (!session) return [];
-  if (session.accountId && session.accountId !== accountId) {
-    return Object.values(session.authorizations ?? {}).flatMap((a) =>
-      a.grantId ? [a.grantId] : []
-    );
+  const current = session?.grantIdFor(clientId);
+  if (current) ids.add(current);
+  if (ctx.previous) {
+    const grant = await ctx.provider.Grant.find(ctx.previous.grantId);
+    if (grant?.accountId === ctx.previous.accountId && grant.clientId === clientId) {
+      ids.add(ctx.previous.grantId);
+    }
   }
-  const grantId = session.grantIdFor(ctx.client.clientId);
-  return grantId ? [grantId] : [];
+  return ids;
 }
 
 /** Resolves access for the org, creates the Grant (with `orgId`, `openid`) and finishes. */
@@ -289,11 +341,11 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
     if (access.reason === "no_app_access") {
       return render(ctx, "login", { error: MESSAGES_AUTH.noAppAccessSwitch }, 403);
     }
-    const orgs = await eligibleOrgs(ctx.db, user.id, appId, { adminClientId });
+    const orgs = await orgsOf(ctx, user.id);
     return pickerPage(ctx, state, orgs, MESSAGES_AUTH.orgNotEligible);
   }
 
-  for (const grantId of await replacedGrantIds(ctx, user.id)) {
+  for (const grantId of await replacedGrantIds(ctx)) {
     await revokeGrant(ctx.provider, grantId);
   }
 
@@ -322,5 +374,6 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
   return {
     kind: "finish",
     result: { login: { accountId: user.id }, consent: { grantId } },
+    signIn: { accountId: user.id, grantId },
   };
 }

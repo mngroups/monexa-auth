@@ -5,6 +5,12 @@ export const MESSAGES_AUTH = {
   noAppAccess: "Anda tidak memiliki akses ke aplikasi ini",
   noAppAccessSwitch:
     "Akun ini tidak memiliki akses ke aplikasi ini. Silakan masuk dengan akun lain.",
+  noAppAccessCurrent: (account: string, app: string) =>
+    `Anda sedang masuk sebagai ${account}, tetapi akun ini tidak memiliki akses ke ${app}. Masuk dengan akun lain; aplikasi lain tetap memakai akun sebelumnya.`,
+  confirmAccountTitle: (app: string) => `Lanjutkan ke ${app}?`,
+  confirmAccountSubtitle: "Sebelumnya Anda memakai akun lain di aplikasi ini.",
+  confirmAccountContinue: (name: string) => `Lanjutkan sebagai ${name}`,
+  confirmAccountOther: "Pakai akun lain",
   passwordChangeRequired: "Anda harus mengganti password terlebih dahulu",
   orgNotEligible: "Anda tidak memiliki akses ke organisasi ini",
   resetNotAllowed:
