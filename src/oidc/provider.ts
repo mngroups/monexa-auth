@@ -22,6 +22,7 @@ import {
 import { ORG_SWITCH_GRANT, ORG_SWITCH_PARAMS, orgSwitchGrantHandler } from "./grants/org-switch.js";
 import { PASSWORD_GRANT_PARAMS, passwordGrantHandler } from "./grants/password.js";
 import { allowPostLogoutRedirect } from "./interactions/csp.js";
+import { endAccountSignIns, endsCentralSession } from "./interactions/logout.js";
 import { renderView } from "./interactions/render.js";
 import { INTERACTION_PREFIX } from "./interactions/routes.js";
 import { addRefreshExpiresIn } from "./token-response.js";
@@ -85,11 +86,14 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
           // provider records as `persistsLogout` and then skips at logout. A Monexa logout
           // ends every app's grant in the session, so clear it before the confirm POST.
           const { session } = ctx.oidc;
-          for (const clientId of Object.keys(session?.authorizations ?? {})) {
-            const authorization = session?.authorizationFor(clientId);
-            if (authorization) authorization.persistsLogout = false;
+          const endSession = endsCentralSession(ctx, env);
+          if (endSession) {
+            for (const clientId of Object.keys(session?.authorizations ?? {})) {
+              const authorization = session?.authorizationFor(clientId);
+              if (authorization) authorization.persistsLogout = false;
+            }
           }
-          html(ctx, renderView("logout", { form, showcase: await showcaseOf(ctx) }));
+          html(ctx, renderView("logout", { form, endSession, showcase: await showcaseOf(ctx) }));
         },
         postLogoutSuccessSource: async (ctx) =>
           html(ctx, renderView("logged-out", { showcase: await showcaseOf(ctx) })),
@@ -207,5 +211,6 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
   );
   provider.use(addRefreshExpiresIn);
   provider.use(allowPostLogoutRedirect);
+  provider.use(endAccountSignIns(provider, env));
   return provider;
 }

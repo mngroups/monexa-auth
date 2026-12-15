@@ -5,6 +5,7 @@ import { z } from "zod";
 import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { resolveBrand } from "../../branding/resolve-brand.js";
 import { MESSAGES_AUTH } from "../../messages.js";
+import { appSignInCookie, readAppSignIns } from "../app-sign-ins.js";
 import { allowFormRedirect } from "./csp.js";
 import { renderView } from "./render.js";
 import {
@@ -88,6 +89,13 @@ async function respond(
     );
   }
   reply.hijack();
+  for (const [clientId, signIn] of outcome.signIns) {
+    const cookie = appSignInCookie(clientId, signIn, {
+      keys: deps.env.OIDC_COOKIE_KEYS,
+      secure: deps.env.OIDC_ISSUER.startsWith("https:"),
+    });
+    reply.raw.appendHeader("set-cookie", cookie);
+  }
   await deps.provider.interactionFinished(request.raw, reply.raw, outcome.result, {
     mergeWithLastSubmission: false,
   });
@@ -124,12 +132,14 @@ export async function interactionRoutes(app: FastifyInstance, deps: InteractionD
     ip: request.ip,
     userAgent: request.headers["user-agent"] || undefined,
   });
+  const signInsOf = (request: FastifyRequest) =>
+    readAppSignIns(request.headers.cookie, deps.env.OIDC_COOKIE_KEYS);
 
   // Not JSON API routes: browser pages, so no response schemas and no envelope.
   r.get(`${INTERACTION_PREFIX}/:uid`, { schema: { hide: true, params } }, (request, reply) =>
     guarded(reply, async () => {
       const interaction = await loadInteraction(deps, request, reply, request.params.uid);
-      const outcome = await showInteraction(deps, interaction, audit(request));
+      const outcome = await showInteraction(deps, interaction, audit(request), signInsOf(request));
       await respond(deps, request, reply, interaction, outcome);
     })
   );
@@ -146,7 +156,13 @@ export async function interactionRoutes(app: FastifyInstance, deps: InteractionD
           request.params.uid,
           request.body.uid ?? ""
         );
-        const outcome = await submitInteraction(deps, interaction, request.body, audit(request));
+        const outcome = await submitInteraction(
+          deps,
+          interaction,
+          request.body,
+          audit(request),
+          signInsOf(request)
+        );
         await respond(deps, request, reply, interaction, outcome);
       })
   );
