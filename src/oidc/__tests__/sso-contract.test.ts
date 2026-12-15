@@ -90,6 +90,13 @@ class Browser {
     return this.request(url);
   }
 
+  /** Drops cookies by name prefix, e.g. to act as a browser from before they existed. */
+  forget(prefix: string) {
+    for (const name of this.cookies.keys()) {
+      if (name.startsWith(prefix)) this.cookies.delete(name);
+    }
+  }
+
   post(url: string, fields: Record<string, string>) {
     return this.request(url, {
       method: "POST",
@@ -978,12 +985,16 @@ async function endSessionFrom(b: Browser, kit: FastifyInstance) {
   const logout = await kit.inject({ method: "POST", url: "/v1/auth/logout", payload: {} });
   const page = await (await b.get(logout.json().data.end_session_url)).text();
   const action = /action="([^"]+)"/.exec(page)?.[1] as string;
-  const xsrf = /name="xsrf" value="([^"]+)"/.exec(page)?.[1] as string;
-  expect(location(await b.post(action, { xsrf, logout: "yes" }))).toBe(FE_LOGGED_OUT);
+  // Post what the page holds: whether `logout` is there decides if the central session ends.
+  const fields: Record<string, string> = {};
+  for (const m of page.matchAll(/<input[^>]*name="([^"]+)"[^>]*value="([^"]*)"/g)) {
+    fields[m[1] as string] = m[2] as string;
+  }
+  expect(location(await b.post(action, fields))).toBe(FE_LOGGED_OUT);
 }
 
 describe("grants never escape the central session", () => {
-  it("ends every app's grant of the previous account when another account signs in on the browser", async () => {
+  it("replaces only this app's grant when another account signs in on the browser", async () => {
     const s = await signedIntoTwoApps();
     const other = await seedUser(db, { passwordHash });
     await addMember(db, other.id, s.orgA.id);
@@ -1001,7 +1012,10 @@ describe("grants never escape the central session", () => {
     expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: other.id });
 
     expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
-    expect((await refresh(s.kitB, s.tokensB.refresh_token)).statusCode).toBe(401);
+    // The other app stays signed in, with its own account.
+    const kept = await refresh(s.kitB, s.tokensB.refresh_token);
+    expect(kept.statusCode).toBe(200);
+    expect(decodeJwt(kept.json().data.access_token)).toMatchObject({ sub: s.user.id });
     expect((await refresh(s.kit, tokens.json().data.refresh_token)).statusCode).toBe(200);
   });
 
@@ -1081,6 +1095,155 @@ describe("grants never escape the central session", () => {
     expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
     expect((await refresh(s.kitB, s.tokensB.refresh_token)).statusCode).toBe(401);
     expect((await refresh(kitC, tokens.json().data.refresh_token)).statusCode).toBe(200);
+  });
+});
+
+/** App A on the user's account, then app B switched to `other`'s account in the same browser. */
+async function twoAccounts(
+  before: (s: Awaited<ReturnType<typeof signedIntoTwoApps>>) => Promise<void> = async () => {}
+) {
+  const s = await signedIntoTwoApps();
+  await before(s);
+  const other = await seedUser(db, { passwordHash, name: "Sari" });
+  await addMember(db, other.id, s.orgA.id);
+  const signIn = async (kit: FastifyInstance, email: string) => {
+    const at = await authorize(s.b, kit, { prompt: "login", org_hint: s.orgA.id });
+    const code = await codeThroughForms(
+      s.b,
+      await s.b.post(at.next, login(at.next, email)),
+      at.state
+    );
+    return (await exchange(kit, code, at.verifier)).json().data;
+  };
+  const otherTokensB = await signIn(s.kitB, other.email);
+  return { ...s, other, otherTokensB, signIn };
+}
+
+describe("apps on different accounts in one browser", () => {
+  const step = (next: string, name: string, extra: Record<string, string> = {}) => ({
+    uid: uidOf(next),
+    step: name,
+    ...extra,
+  });
+
+  it("asks before an app changes account, and continues on confirmation", async () => {
+    const s = await twoAccounts();
+    const at = await authorize(s.b, s.kit);
+    const html = await (await s.b.get(at.next)).text();
+    expect(html).toContain("Lanjutkan sebagai Sari");
+    expect(html).toContain(s.other.email);
+    expect(html).not.toContain(s.user.email);
+    // The question can't be skipped by posting a later step.
+    const skipped = await s.b.post(at.next, step(at.next, "select-org", { org_id: s.orgA.id }));
+    expect(skipped.status).toBe(200);
+    expect(await skipped.text()).toContain('value="continue-account"');
+
+    const done = await s.b.post(at.next, step(at.next, "continue-account"));
+    const tokens = await exchange(s.kit, await codeFrom(s.b, done, at.state), at.verifier);
+    expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: s.other.id });
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
+    // Now A's account: no question the next time.
+    const again = await authorize(s.b, s.kit);
+    expect(again.next.startsWith(`${FE_CALLBACK}?code=`)).toBe(true);
+  });
+
+  it("lets the app go back to its own account without touching the other app", async () => {
+    const s = await twoAccounts();
+    const at = await authorize(s.b, s.kit, { org_hint: s.orgA.id });
+    await s.b.get(at.next);
+    const form = await s.b.post(at.next, step(at.next, "other-account"));
+    expect(form.status).toBe(200);
+    expect(await form.text()).toContain('name="step" value="login"');
+    const res = await s.b.post(at.next, login(at.next, s.user.email));
+    const code = await codeThroughForms(s.b, res, at.state);
+    const tokens = await exchange(s.kit, code, at.verifier);
+    expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: s.user.id });
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("still forces a password change after the confirmation", async () => {
+    const s = await twoAccounts();
+    await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, s.other.id));
+    const at = await authorize(s.b, s.kit);
+    expect(await (await s.b.get(at.next)).text()).toContain('value="continue-account"');
+    const next = await s.b.post(at.next, step(at.next, "continue-account"));
+    expect(await next.text()).toContain('name="new_password"');
+  });
+
+  it("ignores a continue step nobody was asked for", async () => {
+    const { kit } = await scenario();
+    const b = new Browser();
+    const at = await authorize(b, kit);
+    const res = await b.post(at.next, step(at.next, "continue-account"));
+    expect(await res.text()).toContain('name="step" value="login"');
+  });
+
+  it("names the browser's account when it can't use the app, never a typed one", async () => {
+    const s = await twoAccounts();
+    const { app, secret } = await seedClient(
+      db,
+      key,
+      { allowedGrants: ["authorization_code"], redirectUris: [FE_CALLBACK] },
+      CATALOG
+    );
+    const closed = await kitApp(app.clientId, secret);
+    const at = await authorize(s.b, closed);
+    const page = await s.b.get(at.next);
+    expect(page.status).toBe(403);
+    const html = await page.text();
+    expect(html).toContain(s.other.email);
+    expect(html).toContain(app.name);
+    expect(html).toContain('name="step" value="login"');
+
+    const typed = await s.b.post(at.next, login(at.next, s.user.email));
+    expect(typed.status).toBe(403);
+    expect(await typed.text()).toContain(MESSAGES_AUTH.noAppAccessSwitch);
+    // Nothing else changed.
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("logging out of one account keeps the other account's app and the central session", async () => {
+    const s = await twoAccounts();
+    await endSessionFrom(s.b, s.kit);
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
+    // B still has SSO.
+    const at = await authorize(s.b, s.kitB);
+    expect(at.next.startsWith(`${FE_CALLBACK}?code=`)).toBe(true);
+  });
+
+  it("logging out of the current account keeps the earlier account's app", async () => {
+    const s = await twoAccounts();
+    await endSessionFrom(s.b, s.kitB);
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(401);
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("an abandoned logout page does not sign the app out at a later account change", async () => {
+    const s = await twoAccounts(async ({ b, kit }) => {
+      const out = await kit.inject({ method: "POST", url: "/v1/auth/logout", payload: {} });
+      expect((await b.get(out.json().data.end_session_url)).status).toBe(200);
+    });
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("records the apps of a browser that signed in before the records existed", async () => {
+    const s = await twoAccounts(async ({ b }) => b.forget("_monexa_app."));
+    const at = await authorize(s.b, s.kit);
+    expect(await (await s.b.get(at.next)).text()).toContain('value="continue-account"');
+    await endSessionFrom(s.b, s.kit);
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
+    expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
+  });
+
+  it("logs an account out of the apps it used before a switch away and back", async () => {
+    const s = await twoAccounts();
+    // B returns to the user's account: a new central session that does not know app A.
+    const back = await s.signIn(s.kitB, s.user.email);
+    await endSessionFrom(s.b, s.kitB);
+    expect((await refresh(s.kitB, back.refresh_token)).statusCode).toBe(401);
+    expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(401);
   });
 });
 

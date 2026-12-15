@@ -346,6 +346,16 @@ button:hover {
 button:active {
   transform: translateY(0);
 }
+button.secondary {
+  margin-top: 0;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+.account-email {
+  overflow-wrap: anywhere;
+}
 
 .alert {
   display: flex;
