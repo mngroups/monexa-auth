@@ -239,6 +239,27 @@
                                   "updatedAt"
                                 ],
                                 "additionalProperties": false
+                              },
+                              "theme": {
+                                "type": "object",
+                                "properties": {
+                                  "mode": {
+                                    "type": "string",
+                                    "enum": [
+                                      "light",
+                                      "dark"
+                                    ]
+                                  },
+                                  "heroColor": {
+                                    "nullable": true,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "mode",
+                                  "heroColor"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -249,7 +270,8 @@
                               "createdAt",
                               "updatedAt",
                               "logo",
-                              "logoDark"
+                              "logoDark",
+                              "theme"
                             ],
                             "additionalProperties": false
                           }
@@ -415,6 +437,27 @@
                             "updatedAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "theme": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "light",
+                                "dark"
+                              ]
+                            },
+                            "heroColor": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "heroColor"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -425,7 +468,8 @@
                         "createdAt",
                         "updatedAt",
                         "logo",
-                        "logoDark"
+                        "logoDark",
+                        "theme"
                       ],
                       "additionalProperties": false
                     }
@@ -576,6 +620,27 @@
                             "updatedAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "theme": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "light",
+                                "dark"
+                              ]
+                            },
+                            "heroColor": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "heroColor"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -586,7 +651,8 @@
                         "createdAt",
                         "updatedAt",
                         "logo",
-                        "logoDark"
+                        "logoDark",
+                        "theme"
                       ],
                       "additionalProperties": false
                     }
@@ -715,6 +781,27 @@
                             "updatedAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "theme": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "light",
+                                "dark"
+                              ]
+                            },
+                            "heroColor": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "heroColor"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -725,7 +812,8 @@
                         "createdAt",
                         "updatedAt",
                         "logo",
-                        "logoDark"
+                        "logoDark",
+                        "theme"
                       ],
                       "additionalProperties": false
                     }
@@ -854,6 +942,27 @@
                             "updatedAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "theme": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "light",
+                                "dark"
+                              ]
+                            },
+                            "heroColor": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "heroColor"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
@@ -864,7 +973,8 @@
                         "createdAt",
                         "updatedAt",
                         "logo",
-                        "logoDark"
+                        "logoDark",
+                        "theme"
                       ],
                       "additionalProperties": false
                     }
@@ -1155,6 +1265,117 @@
                         "appId",
                         "enabled",
                         "revokedGrants"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/platform/orgs/{id}/theme": {
+      "put": {
+        "summary": "Set how apps look for an org's members (mode and hero colour)",
+        "tags": [
+          "admin-platform"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "heroColor": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "heroColor"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "light",
+                            "dark"
+                          ]
+                        },
+                        "heroColor": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "heroColor"
                       ],
                       "additionalProperties": false
                     }
@@ -6233,7 +6454,7 @@
     },
     "/api/admin/org/branding": {
       "get": {
-        "summary": "The org's slug, name and login-logo state",
+        "summary": "The org's slug, name, login-logo state and app theme",
         "tags": [
           "admin-org"
         ],
@@ -6313,13 +6534,134 @@
                             "updatedAt"
                           ],
                           "additionalProperties": false
+                        },
+                        "theme": {
+                          "type": "object",
+                          "properties": {
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "light",
+                                "dark"
+                              ]
+                            },
+                            "heroColor": {
+                              "nullable": true,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "mode",
+                            "heroColor"
+                          ],
+                          "additionalProperties": false
                         }
                       },
                       "required": [
                         "slug",
                         "name",
                         "logo",
-                        "logoDark"
+                        "logoDark",
+                        "theme"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "success",
+                    "message",
+                    "code",
+                    "data"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/org/theme": {
+      "put": {
+        "summary": "Set how apps look for the org's members (mode and hero colour)",
+        "tags": [
+          "admin-org"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "light",
+                      "dark"
+                    ]
+                  },
+                  "heroColor": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode",
+                  "heroColor"
+                ]
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "number"
+                    },
+                    "request_id": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "mode": {
+                          "type": "string",
+                          "enum": [
+                            "light",
+                            "dark"
+                          ]
+                        },
+                        "heroColor": {
+                          "nullable": true,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "mode",
+                        "heroColor"
                       ],
                       "additionalProperties": false
                     }

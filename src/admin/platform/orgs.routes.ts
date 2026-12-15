@@ -2,6 +2,7 @@ import { envelopeSchema } from "@mono/server-kit";
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { orgThemeSchema } from "../../branding/org-theme.service.js";
 import { readLogoUpload } from "../../branding/upload.js";
 import { logoVariantQuery } from "../../branding/variant.js";
 import type { Db } from "../../db/client.js";
@@ -32,6 +33,7 @@ export const orgSchema = z.object({
   updatedAt: isoDate,
   logo: logoSchema.nullable(),
   logoDark: logoSchema.nullable(),
+  theme: orgThemeSchema,
 });
 
 const orgAppSchema = z.object({
@@ -165,6 +167,22 @@ export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
     async (request, reply) => {
       const { id, appId } = request.params;
       reply.ok(await service.disableOrgApp(db, actorOf(request), id, appId));
+    }
+  );
+
+  r.put(
+    `${base}/:id/theme`,
+    {
+      schema: {
+        ...routeMeta,
+        summary: "Set how apps look for an org's members (mode and hero colour)",
+        params: idParams,
+        body: orgThemeSchema,
+        response: { 200: envelopeSchema(orgThemeSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.setOrgTheme(db, actorOf(request), request.params.id, request.body));
     }
   );
 

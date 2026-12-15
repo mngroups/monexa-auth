@@ -1,6 +1,8 @@
 import { AppError } from "@mono/server-kit";
 import * as logos from "../../branding/logo.repository.js";
 import { type LogoUpload, removeLogo, setLogo, toLogo } from "../../branding/logo.service.js";
+import { type OrgTheme, themesByOrgIds } from "../../branding/org-theme.repository.js";
+import { setTheme, toTheme } from "../../branding/org-theme.service.js";
 import type { Db } from "../../db/client.js";
 import type { OrganizationRow } from "../../db/schema/index.js";
 import { MESSAGES_AUTH } from "../../messages.js";
@@ -8,7 +10,11 @@ import { revokeGrants } from "../../oidc/revoke.js";
 import { type Actor, audit, iso, orConflict, type PageQuery } from "./common.js";
 import * as repo from "./orgs.repository.js";
 
-export const toOrg = (o: OrganizationRow, logo: logos.LogoMetas | undefined) => ({
+export const toOrg = (
+  o: OrganizationRow,
+  logo: logos.LogoMetas | undefined,
+  theme: OrgTheme | undefined
+) => ({
   id: o.id,
   slug: o.slug,
   name: o.name,
@@ -17,11 +23,19 @@ export const toOrg = (o: OrganizationRow, logo: logos.LogoMetas | undefined) => 
   updatedAt: iso(o.updatedAt),
   logo: toLogo(logo?.logo),
   logoDark: toLogo(logo?.logoDark),
+  theme: toTheme(theme),
 });
 
-/** `toOrg` with the org's current logo state. */
-async function orgWithLogo(db: Db, o: OrganizationRow) {
-  return toOrg(o, (await logos.logoMetaByOrgIds(db, [o.id])).get(o.id));
+/** `toOrg` for several orgs, with their current logo state and theme. */
+async function withBranding(db: Db, orgs: OrganizationRow[]) {
+  const ids = orgs.map((o) => o.id);
+  const metas = await logos.logoMetaByOrgIds(db, ids);
+  const themes = await themesByOrgIds(db, ids);
+  return orgs.map((o) => toOrg(o, metas.get(o.id), themes.get(o.id)));
+}
+
+async function orgWithBranding(db: Db, o: OrganizationRow) {
+  return (await withBranding(db, [o]))[0] as ReturnType<typeof toOrg>;
 }
 
 async function requireOrg(db: Db, id: string) {
@@ -32,12 +46,8 @@ async function requireOrg(db: Db, id: string) {
 
 export async function listOrgs(db: Db, q: PageQuery & { q?: string }) {
   const { items, total } = await repo.listOrgs(db, q);
-  const metas = await logos.logoMetaByOrgIds(
-    db,
-    items.map((o) => o.id)
-  );
   return {
-    items: items.map((o) => toOrg(o, metas.get(o.id))),
+    items: await withBranding(db, items),
     page: q.page,
     pageSize: q.pageSize,
     total,
@@ -55,7 +65,7 @@ export function createOrg(db: Db, actor: Actor, input: { slug: string; name: str
         orgId: org.id,
         metadata: { slug: org.slug, name: org.name },
       });
-      return toOrg(org, undefined);
+      return toOrg(org, undefined, undefined);
     })
   );
 }
@@ -77,7 +87,7 @@ export function updateOrg(
         orgId: id,
         metadata: { fields: Object.keys(input) },
       });
-      return orgWithLogo(tx, org);
+      return orgWithBranding(tx, org);
     })
   );
 }
@@ -92,7 +102,7 @@ export function setOrgActive(db: Db, actor: Actor, id: string, isActive: boolean
       targetId: id,
       orgId: id,
     });
-    return orgWithLogo(tx, org);
+    return orgWithBranding(tx, org);
   });
 }
 
@@ -134,6 +144,12 @@ export function disableOrgApp(db: Db, actor: Actor, orgId: string, appId: string
     });
     return { orgId, appId, enabled: false, revokedGrants };
   });
+}
+
+/** Any org's app theme, for platform admins (the Organizations page). */
+export async function setOrgTheme(db: Db, actor: Actor, id: string, theme: OrgTheme) {
+  await requireOrg(db, id);
+  return setTheme(db, actor, id, theme);
 }
 
 /** Any org's login logo, for platform admins (the Organizations page). */

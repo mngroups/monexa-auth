@@ -4,6 +4,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import * as service from "../../branding/logo.service.js";
 import { orgBranding } from "../../branding/org-branding.service.js";
+import { orgThemeSchema, setTheme } from "../../branding/org-theme.service.js";
 import { readLogoUpload } from "../../branding/upload.js";
 import { logoVariantQuery } from "../../branding/variant.js";
 import type { Db } from "../../db/client.js";
@@ -24,7 +25,7 @@ export async function brandingRoutes(app: FastifyInstance, { db, env }: { db: Db
     {
       schema: {
         ...routeMeta,
-        summary: "The org's slug, name and login-logo state",
+        summary: "The org's slug, name, login-logo state and app theme",
         response: {
           200: envelopeSchema(
             z.object({
@@ -32,6 +33,7 @@ export async function brandingRoutes(app: FastifyInstance, { db, env }: { db: Db
               name: z.string(),
               logo: logoSchema.nullable(),
               logoDark: logoSchema.nullable(),
+              theme: orgThemeSchema,
             })
           ),
         },
@@ -39,6 +41,21 @@ export async function brandingRoutes(app: FastifyInstance, { db, env }: { db: Db
     },
     async (request, reply) => {
       reply.ok(await orgBranding(db, orgOf(request)));
+    }
+  );
+
+  r.put(
+    `${ORG_PREFIX}/theme`,
+    {
+      schema: {
+        ...routeMeta,
+        summary: "Set how apps look for the org's members (mode and hero colour)",
+        body: orgThemeSchema,
+        response: { 200: envelopeSchema(orgThemeSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await setTheme(db, actorOf(request), orgOf(request), request.body));
     }
   );
 
