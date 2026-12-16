@@ -26,8 +26,8 @@ const refuse = (code: number, message: string, reason: string) =>
  * org must exist and be active (404) with the app enabled (403); the user is created with a
  * generated temporary password (returned once, `must_change_password` set) or found by email
  * (never modified); an existing membership is kept, but an inactive one or an inactive user is
- * refused (409), never reactivated; someone new past the app's member limit is refused (403); the role must belong to the calling app (422) and is merged
- * into the member's roles. Repeating the call changes nothing and returns no password.
+ * refused (409), never reactivated; someone new past the app's member limit is refused (403);
+ * the role must belong to the calling app (422) and is merged into the member's roles. Repeating the call changes nothing and returns no password.
  */
 export async function provisionMember(
   db: Db,

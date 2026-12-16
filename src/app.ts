@@ -34,6 +34,7 @@ import { interactionAssets } from "./oidc/interactions/assets.js";
 import { interactionRoutes } from "./oidc/interactions/routes.js";
 import { mountProvider, OIDC_PREFIX } from "./oidc/mount.js";
 import { createProvider } from "./oidc/provider.js";
+import { memberLimitRoutes } from "./service/member-limit.routes.js";
 import { serviceRoutes } from "./service/provision.routes.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
@@ -148,6 +149,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   if (env.CRON_SECRET) await app.register(cronRoutes, { db: opts.db, secret: env.CRON_SECRET });
   await app.register(orgAdminRoutes, { db: opts.db, env });
   await app.register(serviceRoutes, { db: opts.db, env });
+  await app.register(memberLimitRoutes, { db: opts.db, env });
   if (env.ADMIN_CLIENT_SECRET) {
     await adminClientAuth(app, { env, clientSecret: env.ADMIN_CLIENT_SECRET });
   }

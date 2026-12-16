@@ -103,6 +103,15 @@ Rules and errors (the envelope's `data.reason` carries the machine-readable reas
 
 Existing users are attached by email: their name and password are never changed, and for an existing user the response echoes the request's `name`, not the stored one. Concurrent calls for the same email are safe (the loser takes the existing-user path). Each call writes a `service.member.provisioned` activity row (no actor user; `metadata.clientId` names the app).
 
+### Member limits
+
+An app may cap how many people of an org use it, with a token of scope `members:limit`:
+
+- `PUT /api/service/orgs/:orgId/member-limit` with `{ "max_members": 5, "upgrade_hint": "Naik ke paket X untuk menambah staf." }`. `max_members: null` removes the limit; `upgrade_hint` (or null) is shown after the refusal.
+- `GET` on the same path. Both answer `{ max_members, used }`.
+
+It counts active members holding at least one role of that app. Whatever would raise the count past the limit (adding a person, giving a first role, reactivating, provisioning) answers 403 with reason `member_limit`, for platform admins too. Lowering a limit takes nobody's access away.
+
 ### Registering permissions for an intake workflow
 
 Permissions are free-form catalog strings. An app that needs a "Marketing" role registers `project.intake:manage` and `project.intake:approve` in its permission catalog (admin UI, or `POST /api/admin/platform/apps/:id/permissions`), then creates a role holding them, and a `Client` role (the one provisioning assigns) with whatever clients may do.
