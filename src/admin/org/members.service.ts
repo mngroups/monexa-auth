@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import { createUserWithMembership } from "../../members/create-member.js";
+import { withMemberLimits } from "../../members/member-limits.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { revokeGrants } from "../../oidc/revoke.js";
 import { newPasswordError } from "../../users/password-policy.js";
@@ -125,7 +126,7 @@ export function setMemberActive(
   return db.transaction(async (tx) => {
     if (isActive) await requireMember(tx, orgId, userId);
     else await requireManageable(tx, actor, orgId, userId);
-    await repo.setMembershipActive(tx, orgId, userId, isActive);
+    await withMemberLimits(tx, orgId, () => repo.setMembershipActive(tx, orgId, userId, isActive));
     if (!isActive) await revokeGrants(tx, { userId, orgId });
     await audit(tx, actor, {
       orgId,

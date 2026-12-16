@@ -1,6 +1,7 @@
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import { createUserWithMembership } from "../../members/create-member.js";
+import { withMemberLimits } from "../../members/member-limits.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { newPasswordError } from "../../users/password-policy.js";
 import { hashPassword } from "../../users/passwords.js";
@@ -69,7 +70,9 @@ export async function addMember(
         metadata: { email: user.email, ...(!existing && { username: user.username }) },
       });
       if (input.roleIds.length > 0) {
-        await applyMemberRoles(tx, actor, orgId, user.id, input.roleIds);
+        await withMemberLimits(tx, orgId, () =>
+          applyMemberRoles(tx, actor, orgId, user.id, input.roleIds)
+        );
       }
       return { member: await memberView(tx, orgId, user.id), created: !existing };
     });

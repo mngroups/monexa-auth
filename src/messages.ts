@@ -46,6 +46,8 @@ export const MESSAGES_AUTH = {
   usernameTaken: "Username sudah dipakai",
   newAccountIncomplete: "Nama dan password sementara wajib diisi untuk akun baru",
   roleAssignNeeded: "Anda tidak punya izin untuk mengatur akses anggota",
+  memberLimit: (max: number, app: string, hint: string | null) =>
+    `Batas ${max} staf untuk aplikasi ${app} sudah tercapai.${hint ? ` ${hint}` : ""}`,
   memberExists: "User sudah menjadi anggota organisasi ini",
   roleAppNotEnabled: "Aplikasi dari peran ini belum diaktifkan untuk organisasi",
   permissionsNotInCatalog: "Sebagian permission tidak ada di katalog aplikasi",

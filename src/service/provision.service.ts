@@ -3,6 +3,7 @@ import { logActivity } from "../activity/log.js";
 import { isUniqueViolation, orConflict } from "../admin/platform/common.js";
 import type { Db } from "../db/client.js";
 import { createUserWithMembership } from "../members/create-member.js";
+import { withMemberLimits } from "../members/member-limits.js";
 import { MESSAGES_AUTH } from "../messages.js";
 import { hashPassword } from "../users/passwords.js";
 import { generateTemporaryPassword } from "../users/temporary-password.js";
@@ -25,7 +26,7 @@ const refuse = (code: number, message: string, reason: string) =>
  * org must exist and be active (404) with the app enabled (403); the user is created with a
  * generated temporary password (returned once, `must_change_password` set) or found by email
  * (never modified); an existing membership is kept, but an inactive one or an inactive user is
- * refused (409), never reactivated; the role must belong to the calling app (422) and is merged
+ * refused (409), never reactivated; someone new past the app's member limit is refused (403); the role must belong to the calling app (422) and is merged
  * into the member's roles. Repeating the call changes nothing and returns no password.
  */
 export async function provisionMember(
@@ -65,7 +66,8 @@ export async function provisionMember(
           lastOrgId: orgId,
         });
       }
-      await repo.addMemberRole(tx, orgId, user.id, role.id);
+      const { id: userId } = user;
+      await withMemberLimits(tx, orgId, () => repo.addMemberRole(tx, orgId, userId, role.id));
       await logActivity(tx, {
         actorUserId: null,
         orgId,

@@ -18,6 +18,7 @@ import { buildApp } from "../../app.js";
 import type { Db } from "../../db/client.js";
 import { activityLog, apps, memberRoles, memberships, users } from "../../db/schema/index.js";
 import type { Env } from "../../env.js";
+import { setMemberLimit } from "../../members/member-limits.js";
 import { verifyPassword } from "../../users/passwords.js";
 import { generateTemporaryPassword } from "../../users/temporary-password.js";
 
@@ -296,6 +297,22 @@ describe("POST /api/service/orgs/:orgId/members/provision", () => {
     const dead = await seedOrg(db, { isActive: false });
     expect((await call(dead.id, body)).statusCode).toBe(404);
     expect(org.id).toBeDefined();
+  });
+
+  it("403 member_limit for someone new past the limit; someone already counted still passes", async () => {
+    const { app, org, call, body, email } = await scenario();
+    expect((await call(org.id, body)).statusCode).toBe(200);
+    await setMemberLimit(db, org.id, app.id, { maxMembers: 1, upgradeHint: null });
+    expect((await call(org.id, body)).statusCode).toBe(200);
+    const res = await call(org.id, { ...body, email: `baru-${email}` });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().data).toEqual({ reason: "member_limit" });
+    expect(
+      await db
+        .select()
+        .from(users)
+        .where(eq(users.email, `baru-${email}`))
+    ).toHaveLength(0);
   });
 
   it("409 member_inactive and user_inactive, never reactivating", async () => {
