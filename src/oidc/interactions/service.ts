@@ -34,7 +34,7 @@ export type Audit = { ip?: string; userAgent?: string };
 /** What the route does next: render a page, or finish the interaction (back to the provider). */
 export type Outcome =
   | { kind: "render"; view: ViewName; status: number; data: Record<string, unknown> }
-  | { kind: "finish"; result: InteractionResults; signIns: SignIns };
+  | { kind: "finish"; result: InteractionResults; signIns: SignIns; orgId: string };
 
 /** Form fields of the interaction pages (all optional: a form can be tampered with). */
 export type InteractionForm = {
@@ -402,5 +402,6 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
     kind: "finish",
     result: { login: { accountId: user.id }, consent: { grantId } },
     signIns,
+    orgId: access.org.id,
   };
 }

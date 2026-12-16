@@ -24,7 +24,7 @@
   --accent: #f0fbfd;
   --accent-foreground: var(--brand-dark);
   --ring: var(--brand);
-  --ring-soft: rgb(0 151 178 / 16%);
+  --ring-soft: color-mix(in srgb, var(--brand) 16%, transparent);
   --border: #e2e8f0;
   --input: #e2e8f0;
   --input-bg: #f8fafc;
@@ -35,10 +35,26 @@
   --radius: 0.75rem;
   /* A soft brand wash like the Project Tracker hero: two blurred glows on a near-white base. */
   --backdrop:
-    radial-gradient(48rem 32rem at 88% -8%, rgb(0 151 178 / 20%), transparent 62%),
-    radial-gradient(40rem 28rem at -8% 108%, rgb(0 156 223 / 14%), transparent 62%),
+    radial-gradient(
+      48rem 32rem at 88% -8%,
+      color-mix(in srgb, var(--brand) 20%, transparent),
+      transparent 62%
+    ),
+    radial-gradient(
+      40rem 28rem at -8% 108%,
+      color-mix(in srgb, var(--brand-light) 14%, transparent),
+      transparent 62%
+    ),
     linear-gradient(180deg, #f8fbfc 0%, #eef6f8 100%);
   --card-shadow: 0 24px 60px rgb(15 23 42 / 8%), 0 2px 8px rgb(15 23 42 / 4%);
+}
+/* An organization's main colour: layout.eta sets --brand and --brand-dark on <html>, both dark
+   enough for white text (src/branding/sign-in-colors.ts). */
+.branded {
+  --brand-soft: color-mix(in srgb, var(--brand) 10%, white);
+  --brand-light: var(--brand);
+  --link: var(--brand-dark);
+  --accent: color-mix(in srgb, var(--brand) 6%, white);
 }
 
 * {
@@ -121,9 +137,16 @@ body {
   justify-content: center;
   border-radius: 12px;
   background: linear-gradient(135deg, var(--brand-dark), var(--brand-light));
-  box-shadow: 0 6px 16px rgb(0 151 178 / 30%);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--brand) 30%, transparent);
+}
+.brand-initial {
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
 }
 .brand-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 26px;
   font-weight: 800;
   letter-spacing: -0.02em;
@@ -331,7 +354,7 @@ button {
   background: linear-gradient(135deg, var(--brand) 0%, var(--brand-dark) 100%);
   border: 0;
   border-radius: var(--radius);
-  box-shadow: 0 8px 20px rgb(0 151 178 / 28%);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--brand) 28%, transparent);
   cursor: pointer;
   transition:
     transform 0.15s,
@@ -340,7 +363,7 @@ button {
 }
 button:hover {
   filter: brightness(1.05);
-  box-shadow: 0 10px 24px rgb(0 151 178 / 34%);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 34%, transparent);
   transform: translateY(-1px);
 }
 button:active {
@@ -650,11 +673,11 @@ button.secondary {
 }
 
 /* The form side. The showcase already carries the Monexa mark, so the card shows only an
-   org's own logo (and the Admin Console caption). */
-.card .brand {
+   org's own logo or name (and the Admin Console caption). */
+.card .brand:not(.brand-org) {
   display: none;
 }
-.brand-block:not(:has(.brand-logo, .brand-caption)) {
+.brand-block:not(:has(.brand-logo, .brand-org, .brand-caption)) {
   display: none;
 }
 .card {

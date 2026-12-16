@@ -6,6 +6,7 @@ import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { resolveBrand } from "../../branding/resolve-brand.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { appSignInCookie, readAppSignIns } from "../app-sign-ins.js";
+import { lastOrgCookie, readLastOrg } from "../last-org-cookie.js";
 import { allowFormRedirect } from "./csp.js";
 import { renderView } from "./render.js";
 import {
@@ -72,9 +73,13 @@ async function respond(
   if (outcome.kind === "render") {
     // The forms' redirect chain ends at the app's (validated) redirect_uri.
     const target = interaction.params.redirect_uri as string | undefined;
-    const brand = await resolveBrand(deps.db, interaction.params.org_hint);
-    const clientId = interaction.params.client_id;
+    const clientId = interaction.params.client_id as string;
     const admin = clientId === deps.env.ADMIN_CLIENT_ID;
+    const brand = await resolveBrand(deps.db, {
+      hint: interaction.params.org_hint,
+      // A platform admin may enter any org: their last one says nothing about the console.
+      remembered: admin ? undefined : { orgId: readLastOrg(request.headers.cookie), clientId },
+    });
     const showcase = admin ? null : await resolveShowcase(deps.db, clientId);
     return sendHtml(
       reply,
@@ -89,10 +94,12 @@ async function respond(
     );
   }
   reply.hijack();
+  const secure = deps.env.OIDC_ISSUER.startsWith("https:");
+  reply.raw.appendHeader("set-cookie", lastOrgCookie(outcome.orgId, { secure }));
   for (const [clientId, signIn] of outcome.signIns) {
     const cookie = appSignInCookie(clientId, signIn, {
       keys: deps.env.OIDC_COOKIE_KEYS,
-      secure: deps.env.OIDC_ISSUER.startsWith("https:"),
+      secure,
     });
     reply.raw.appendHeader("set-cookie", cookie);
   }

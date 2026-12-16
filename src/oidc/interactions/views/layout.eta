@@ -1,5 +1,11 @@
+<%
+const HEX = /^#[0-9a-f]{6}$/;
+// Only validated #rrggbb ever reaches a style attribute.
+const orgColors = it.brand && it.brand.colors;
+const branded = orgColors && HEX.test(orgColors.brand) && HEX.test(orgColors.brandDark);
+%>
 <!doctype html>
-<html lang="id">
+<html lang="id"<% if (branded) { %> class="branded" style="--brand:<%= orgColors.brand %>;--brand-dark:<%= orgColors.brandDark %>"<% } %>>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,11 +28,12 @@
   <div class="shell">
 <%
 const sc = it.showcase || null;
-const HEX = /^#[0-9a-f]{6}$/;
-// Only validated #rrggbb ever reaches the style attribute.
 const vars = [];
-if (sc && HEX.test(sc.colorFrom || "")) vars.push("--sc-from:" + sc.colorFrom);
-if (sc && HEX.test(sc.colorTo || "")) vars.push("--sc-to:" + sc.colorTo);
+// The organization's colour wins over the app's own.
+const from = branded ? orgColors.brandDark : sc && sc.colorFrom;
+const to = branded ? orgColors.brand : sc && sc.colorTo;
+if (HEX.test(from || "")) vars.push("--sc-from:" + from);
+if (HEX.test(to || "")) vars.push("--sc-to:" + to);
 const assetBase = sc ? "/branding/apps/" + encodeURIComponent(sc.clientId) : "";
 const imgUrl = (kind, meta) => assetBase + "/" + kind + "?v=" + encodeURIComponent(meta.etag);
 %>
@@ -64,9 +71,14 @@ const imgUrl = (kind, meta) => assetBase + "/" + kind + "?v=" + encodeURICompone
     <main class="card<%= it.wide ? " card-wide" : "" %>">
       <span class="grab" aria-hidden="true"></span>
       <div class="brand-block">
-<% if (it.brand) { %>
+<% if (it.brand && it.brand.hasLogo) { %>
 <% const logoUrl = "/branding/orgs/" + encodeURIComponent(it.brand.slug) + "/logo"; %>
         <img class="brand-logo" src="<%= logoUrl %>" alt="<%= it.brand.name %>">
+<% } else if (it.brand) { %>
+        <div class="brand brand-org">
+          <span class="brand-mark brand-initial" aria-hidden="true"><%= [...it.brand.name][0].toUpperCase() %></span>
+          <span class="brand-name"><%= it.brand.name %></span>
+        </div>
 <% } else { %>
         <div class="brand" role="img" aria-label="Monexa">
           <span class="brand-mark"><svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M6 24V9l10 9 10-9v15" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"></path></svg></span>
