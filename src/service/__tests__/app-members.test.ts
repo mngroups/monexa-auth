@@ -16,6 +16,7 @@ import {
   oidcStore,
   orgAppSuspendedMembers,
   roles,
+  users,
 } from "../../db/schema/index.js";
 import { setMemberLimit } from "../../members/member-limits.js";
 import { verifyPassword } from "../../users/passwords.js";
@@ -156,6 +157,25 @@ describe("add", () => {
     expect({ created, temporary_password }).toEqual({ created: false });
     expect(await getUser(h.db, user.id)).toMatchObject({ name: "Nama Asli", passwordHash: "kept" });
     expect(await s.rolesOf(user)).toEqual([s.ids.cashier]);
+  });
+
+  it("refuses an account another org made that its owner has not taken over yet", async () => {
+    const [a, b] = [await scenario(), await scenario()];
+    const email = `shared-${a.app.clientId}@example.com`;
+    const made = await a.add({ email });
+    expect(made.json().data.created).toBe(true);
+    const { user_id } = made.json().data.member;
+
+    const refused = await b.add({ email });
+    expect(refused.statusCode).toBe(409);
+    expect(reason(refused)).toBe("account_unclaimed");
+    expect(await b.membershipOf({ id: user_id } as User)).toEqual([]);
+
+    // Its own org may give it back, and anyone may add it once a password of its own is set.
+    await a.act({ id: user_id } as User, "remove");
+    expect((await a.add({ email })).statusCode).toBe(200);
+    await h.db.update(users).set({ mustChangePassword: false }).where(eq(users.id, user_id));
+    expect((await b.add({ email })).statusCode).toBe(200);
   });
 
   it("gives this app to a member of another one, keeping that one", async () => {

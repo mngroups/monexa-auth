@@ -49,6 +49,8 @@ export const MESSAGES_AUTH = {
   memberLimit: (max: number, app: string, hint: string | null) =>
     `Batas ${max} staf untuk aplikasi ${app} sudah tercapai.${hint ? ` ${hint}` : ""}`,
   memberUsesApp: "Orang ini sudah punya akses ke aplikasi ini",
+  accountUnclaimed:
+    "Akun dengan email ini dibuat organisasi lain dan belum diambil alih pemiliknya. Minta pemiliknya masuk dan mengganti kata sandi dulu, lalu tambahkan lagi.",
   memberSuspended: "Akses orang ini sedang dinonaktifkan. Aktifkan kembali dari daftar staf.",
   actorNotAllowed: "Anda tidak punya akses untuk mengatur anggota aplikasi ini",
   appResetNotAllowed:

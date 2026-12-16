@@ -164,6 +164,10 @@ export async function addAppMember(
       let password: string | undefined;
       if (existing) {
         if (!existing.isActive) throw refuse(409, MESSAGES_AUTH.userInactive, "user_inactive");
+        // Whoever made the account still knows its password, so it would let them in here.
+        if (existing.mustChangePassword && existing.createdInOrgId !== s.orgId) {
+          throw refuse(409, MESSAGES_AUTH.accountUnclaimed, "account_unclaimed");
+        }
         const membership = await findMembership(tx, s.orgId, existing.id);
         if (membership && !membership.isActive) {
           throw refuse(409, MESSAGES_AUTH.memberInactive, "member_inactive");
