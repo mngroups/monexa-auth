@@ -36,7 +36,7 @@ import { mountProvider, OIDC_PREFIX } from "./oidc/mount.js";
 import { createProvider } from "./oidc/provider.js";
 import { appMemberRoutes } from "./service/app-members.routes.js";
 import { memberLimitRoutes } from "./service/member-limit.routes.js";
-import { serviceRoutes } from "./service/provision.routes.js";
+import { SERVICE_PREFIX, serviceRoutes } from "./service/provision.routes.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -62,6 +62,15 @@ const PROBE_ROUTES = new Set(["/health", "/ready"]);
 /** Keyed by client IP (real only with TRUST_PROXY behind a proxy). */
 function rateLimitKey(request: FastifyRequest): string {
   return `ip:${request.ip}`;
+}
+
+/**
+ * Service routes also count per organization: an app's server calls for all its organizations
+ * from one IP, so a busy one (or that app's other calls) must not use up the others' share.
+ */
+function serviceRateLimitKey(request: FastifyRequest): string {
+  const { orgId } = request.params as { orgId?: string };
+  return `service:${request.ip}:${orgId?.toLowerCase() ?? ""}`;
 }
 
 /**
@@ -113,6 +122,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
           timeWindow: "1 minute",
           hook: "preHandler",
           keyGenerator: strictRateLimitKey,
+        },
+      };
+    }
+    if (route.url.startsWith(`${SERVICE_PREFIX}/`)) {
+      route.config = {
+        ...route.config,
+        rateLimit: {
+          max: env.RATE_LIMIT_MAX,
+          timeWindow: "1 minute",
+          keyGenerator: serviceRateLimitKey,
         },
       };
     }

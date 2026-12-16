@@ -18,10 +18,10 @@ function freePort(): Promise<number> {
 export type ServiceHarness = Awaited<ReturnType<typeof bootService>>;
 
 /** The whole service on a real port, so apps can fetch real client_credentials tokens. */
-export async function bootService() {
+export async function bootService(overrides: Record<string, string> = {}) {
   const { db, close: closeDb } = await createTestDb();
   const port = await freePort();
-  const env = testEnv({ OIDC_ISSUER: `http://127.0.0.1:${port}` });
+  const env = testEnv({ OIDC_ISSUER: `http://127.0.0.1:${port}`, ...overrides });
   const server = await buildApp({ env, db });
   await server.listen({ port, host: "127.0.0.1" });
   const key = Buffer.from(env.CLIENT_SECRET_KEY, "base64");
