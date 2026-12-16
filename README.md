@@ -54,6 +54,18 @@ As a platform admin, in the admin UI (or the API, see `openapi/openapi.json`):
    The same page sets the org's **app theme**: light or dark and an optional hero colour (`PUT /api/admin/org/theme`, or `/api/admin/platform/orgs/:id/theme`). Apps read it by org id from the public `GET /branding/org-themes/:orgId` (`{ mode, heroColor }`, cached 5 minutes; 404 for an unknown or inactive org).
 5. **Enable the app for an org**, add members to the org and assign them roles. Org admins (a role holding the `org.*` permissions) manage members, role assignments and the activity log of their own org only. Platform admins can do the same in any org they switch into (`platform:all` satisfies every admin permission); unlike org admins they may also act on other platform admins and reset multi-org users' passwords. Nobody can change their own roles, membership or password through the admin API. The admin app itself cannot be deactivated.
 
+### Members, for one org or any org
+
+The member and role routes exist twice, with the same handlers:
+
+| Prefix                         | Org                                       | Who                                                 |
+| ------------------------------ | ----------------------------------------- | --------------------------------------------------- |
+| `/api/admin/org`               | the token's `org_id`, never request input | org admins (`org.member:manage`, `org.role:assign`) |
+| `/api/admin/platform/orgs/:id` | the path, 404 if unknown                  | platform admins only, without switching org         |
+- **`POST …/members/lookup`** `{ email }` answers `{ status }`: `new`, `existing`, `member`, or `self` (a platform admin who is not a member yet). It never says whose account it is. Limited to 30 a minute per caller.
+- **`POST …/members/add`** `{ email, name?, username?, temporaryPassword?, roleIds }` adds a person with their roles in one transaction and answers `{ member, created }`. An existing account keeps its name and password (`created: false`); a new one needs `name` and `temporaryPassword` (422). A 409 carries `data.reason`: `member_exists` (also for an inactive membership, which is never reactivated) or `username_taken`.
+- Roles of an app that is switched off for the org are hidden from member responses and left alone when roles are saved. They come back with the app.
+
 ## Service provisioning
 
 An app's backend can create client accounts without a human admin token, using the `client_credentials` grant.
@@ -99,6 +111,7 @@ Permissions are free-form catalog strings. An app that needs a "Marketing" role 
 
 A user may belong to several orgs; a token is always for one org.
 - **At sign-in:** the org is the `org_hint` authorize parameter if eligible, else the last one used, else the first eligible (by name). A hint the user can't use is ignored: the user picks from the org picker, or goes straight in when only one org is eligible.
+- **Sign-in look:** the pages show the logo and main colour of the active org named by `org_hint`, else of the org last signed in to in this browser (cookie `_monexa_org`), if it has the app enabled. The cookie only changes the look, never the org to sign in to, and the admin console ignores it. The colour is darkened until it is readable with white. An org with a colour but no logo shows its name.
 - **Listing:** `GET /api/me/orgs` (bearer token) returns the orgs the user may enter for the calling app.
 - **Switching:** POST to `/oidc/token` with `grant_type=urn:monexa:params:oauth:grant-type:org-switch`, the current `refresh_token` and `org_id`. The response carries a new access and refresh token for that org; every earlier token of the grant is revoked and the grant itself moves to the new org (so a central logout still ends it). The request authenticates as the same client. An org the user can't enter fails with `org_not_eligible`.
 
