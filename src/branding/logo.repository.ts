@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { organizations, orgLogos, orgLogosDark } from "../db/schema/index.js";
 
@@ -36,16 +36,22 @@ export async function deleteLogo(
   return rows.length > 0;
 }
 
-/** One variant of the logo of an **active** org, by slug; null when the org is unknown, inactive or lacks it. */
-export async function findLogoBySlug(db: Db, slug: string, variant: LogoVariant = "default") {
+/** One variant of the logo of an **active** org; null when the org is unknown, inactive or lacks it. */
+async function findLogo(db: Db, org: SQL, variant: LogoVariant) {
   const t = tableOf(variant);
   const [row] = await db
     .select({ content: t.content, mime: t.mime, etag: t.etag, orgName: organizations.name })
     .from(t)
     .innerJoin(organizations, eq(organizations.id, t.orgId))
-    .where(and(eq(organizations.slug, slug), eq(organizations.isActive, true)));
+    .where(and(org, eq(organizations.isActive, true)));
   return row ?? null;
 }
+
+export const findLogoBySlug = (db: Db, slug: string, variant: LogoVariant = "default") =>
+  findLogo(db, eq(organizations.slug, slug), variant);
+
+export const findLogoByOrgId = (db: Db, orgId: string, variant: LogoVariant = "default") =>
+  findLogo(db, eq(organizations.id, orgId), variant);
 
 export async function logoMetaByOrgIds(db: Db, ids: string[]): Promise<Map<string, LogoMetas>> {
   const out = new Map<string, LogoMetas>();

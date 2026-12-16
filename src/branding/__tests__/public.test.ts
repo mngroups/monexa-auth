@@ -43,6 +43,33 @@ async function orgWithLogo(isActive = true, dark = false) {
   return { org, etag };
 }
 
+describe("GET /branding/org-logos/:orgId", () => {
+  it("serves the same logo by id, light and dark: apps know the id, and a slug can change", async () => {
+    const { org } = await orgWithLogo(true, true);
+    const light = await app.inject({ url: `/branding/org-logos/${org.id}` });
+    expect(light.statusCode).toBe(200);
+    expect(light.rawPayload.equals(PNG)).toBe(true);
+    expect(light.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+    const dark = await app.inject({ url: `/branding/org-logos/${org.id}?variant=dark` });
+    expect(dark.rawPayload.equals(JPEG)).toBe(true);
+  });
+
+  it("answers 404 for an inactive org, a bad id, an unknown variant and no logo", async () => {
+    const { org: inactive } = await orgWithLogo(false);
+    const { org } = await orgWithLogo();
+    const bare = await seedOrg(db);
+    for (const path of [
+      inactive.id,
+      "not-a-uuid",
+      bare.id,
+      `${org.id}?variant=dark`,
+      `${org.id}?variant=x`,
+    ]) {
+      expect((await app.inject({ url: `/branding/org-logos/${path}` })).statusCode).toBe(404);
+    }
+  });
+});
+
 describe("GET /branding/orgs/:slug/logo", () => {
   it("serves an active org's logo with safe, cacheable headers", async () => {
     const { org, etag } = await orgWithLogo();

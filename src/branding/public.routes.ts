@@ -1,14 +1,38 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { APP_IMAGE_KINDS } from "../db/schema/index.js";
 import { findImageByClientId } from "./app-branding.repository.js";
-import { findLogoBySlug, type LogoVariant } from "./logo.repository.js";
+import { findLogoByOrgId, findLogoBySlug, type LogoVariant } from "./logo.repository.js";
 import { activeOrgTheme } from "./org-theme.repository.js";
 import { orgThemeSchema, toTheme } from "./org-theme.service.js";
 
 export const LOGO_PATH = (slug: string) => `/branding/orgs/${encodeURIComponent(slug)}/logo`;
+
+type Logo = NonNullable<Awaited<ReturnType<typeof findLogoBySlug>>>;
+
+async function sendLogo(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  variant: string | undefined,
+  find: (variant: LogoVariant) => Promise<Logo | null>
+) {
+  const logo =
+    variant === undefined || variant === "default" || variant === "dark"
+      ? await find(variant ?? "default")
+      : null;
+  if (!logo) return reply.code(404).type("text/plain").send("Not found");
+  const etag = `"${logo.etag}"`;
+  reply
+    .header("etag", etag)
+    .header("cache-control", "public, max-age=300")
+    .header("x-content-type-options", "nosniff")
+    .header("content-security-policy", "default-src 'none'")
+    .header("cross-origin-resource-policy", "cross-origin");
+  if (request.headers["if-none-match"] === etag) return reply.code(304).send();
+  return reply.type(logo.mime).send(logo.content);
+}
 
 /**
  * `GET /branding/orgs/:slug/logo`: an org's login logo, public and cached. Shown cross-origin
@@ -25,22 +49,27 @@ export async function brandingPublicRoutes(app: FastifyInstance, { db }: { db: D
         querystring: z.object({ variant: z.string().optional() }),
       },
     },
-    async (request, reply) => {
-      const variant = request.query.variant ?? "default";
-      if (variant !== "default" && variant !== "dark") {
-        return reply.code(404).type("text/plain").send("Not found");
-      }
-      const logo = await findLogoBySlug(db, request.params.slug, variant satisfies LogoVariant);
-      if (!logo) return reply.code(404).type("text/plain").send("Not found");
-      const etag = `"${logo.etag}"`;
-      reply
-        .header("etag", etag)
-        .header("cache-control", "public, max-age=300")
-        .header("x-content-type-options", "nosniff")
-        .header("content-security-policy", "default-src 'none'")
-        .header("cross-origin-resource-policy", "cross-origin");
-      if (request.headers["if-none-match"] === etag) return reply.code(304).send();
-      return reply.type(logo.mime).send(logo.content);
+    (request, reply) =>
+      sendLogo(request, reply, request.query.variant, (variant) =>
+        findLogoBySlug(db, request.params.slug, variant)
+      )
+  );
+
+  // The same logo by org id, for apps that show the active org's logo in their shell.
+  app.withTypeProvider<ZodTypeProvider>().get(
+    "/branding/org-logos/:orgId",
+    {
+      schema: {
+        hide: true,
+        params: z.object({ orgId: z.string().max(100) }),
+        querystring: z.object({ variant: z.string().optional() }),
+      },
+    },
+    (request, reply) => {
+      const id = z.uuid().safeParse(request.params.orgId);
+      return sendLogo(request, reply, request.query.variant, async (variant) =>
+        id.success ? findLogoByOrgId(db, id.data, variant) : null
+      );
     }
   );
 
