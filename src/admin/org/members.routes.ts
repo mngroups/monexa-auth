@@ -1,9 +1,10 @@
 import { envelopeSchema } from "@mono/server-kit";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
 import { PERMISSIONS } from "../../permissions.js";
+import { addMember, LOOKUP_STATUSES, lookupMember } from "./add-member.service.js";
 import { actorOf, pageOf, pageQuery, userIdParams } from "./common.js";
 import * as service from "./members.service.js";
 import { applyScope, type MemberScope, scopeMeta } from "./scope.js";
@@ -25,6 +26,22 @@ export const memberSchema = z.object({
 });
 
 const temporaryPassword = z.string().max(128);
+const username = z
+  .string()
+  .min(3)
+  .max(50)
+  .regex(/^[A-Za-z0-9._-]+$/);
+const name = z.string().trim().min(1).max(120);
+/** Typed by hand: spaces around it are dropped (the column ignores case). */
+const typedEmail = z.string().trim().pipe(z.email().max(254));
+
+// Per caller, not per IP: the admin UI calls from its own server, so all admins share one IP.
+const lookupLimit = {
+  max: 30,
+  timeWindow: "1 minute",
+  hook: "preHandler" as const,
+  keyGenerator: (request: FastifyRequest) => `lookup:${request.admin?.userId}`,
+};
 
 export async function memberRoutes(
   app: FastifyInstance,
@@ -64,13 +81,8 @@ export async function memberRoutes(
         params: orgParams,
         body: z.object({
           email: z.email().max(254),
-          username: z
-            .string()
-            .min(3)
-            .max(50)
-            .regex(/^[A-Za-z0-9._-]+$/)
-            .optional(),
-          name: z.string().trim().min(1).max(120),
+          username: username.optional(),
+          name,
           temporaryPassword,
         }),
         response: { 200: member },
@@ -95,6 +107,52 @@ export async function memberRoutes(
     async (request, reply) => {
       reply.ok(
         await service.addExistingMember(db, actorOf(request), orgOf(request), request.body.email)
+      );
+    }
+  );
+
+  r.post(
+    `${base}/lookup`,
+    {
+      config: { rateLimit: lookupLimit },
+      schema: {
+        ...routeMeta,
+        summary: "What adding an email would do: new account, existing account, already a member",
+        params: orgParams,
+        body: z.object({ email: typedEmail }),
+        response: { 200: envelopeSchema(z.object({ status: z.enum(LOOKUP_STATUSES) })) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await lookupMember(db, actorOf(request), orgOf(request), request.body.email));
+    }
+  );
+
+  r.post(
+    `${base}/add`,
+    {
+      schema: {
+        ...routeMeta,
+        summary:
+          "Add a person by email with their roles, creating the account (name and temporaryPassword required) when there is none",
+        params: orgParams,
+        body: z.object({
+          email: typedEmail,
+          name: name.optional(),
+          username: username.optional(),
+          temporaryPassword: temporaryPassword.optional(),
+          roleIds: z.array(z.uuid()).max(100),
+        }),
+        response: {
+          200: envelopeSchema(z.object({ member: memberSchema, created: z.boolean() })),
+        },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(
+        await addMember(db, actorOf(request), orgOf(request), request.body, {
+          canAssign: scope.canAssign(request),
+        })
       );
     }
   );

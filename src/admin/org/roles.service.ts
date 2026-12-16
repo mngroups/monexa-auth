@@ -14,22 +14,33 @@ export function setMemberRoles(
   userId: string,
   roleIds: string[]
 ) {
-  const wanted = [...new Set(roleIds)];
   return db.transaction(async (tx) => {
-    await requireManageable(tx, actor, orgId, userId);
-    const found = await repo.rolesWithEnablement(tx, orgId, wanted);
-    if (found.length !== wanted.length) throw new AppError(422, MESSAGES_AUTH.roleNotFound);
-    if (found.some((r) => !r.enabled)) throw new AppError(422, MESSAGES_AUTH.roleAppNotEnabled);
-    await deleteEnabledAppRoles(tx, orgId, userId);
-    await repo.insertMemberRoles(tx, orgId, userId, wanted);
-    await audit(tx, actor, {
-      orgId,
-      action: "admin.member.roles_set",
-      targetType: "user",
-      targetId: userId,
-      metadata: { roleIds: wanted },
-    });
+    await applyMemberRoles(tx, actor, orgId, userId, roleIds);
     return memberView(tx, orgId, userId);
+  });
+}
+
+/** `setMemberRoles` inside the caller's transaction. */
+export async function applyMemberRoles(
+  tx: Db,
+  actor: Actor,
+  orgId: string,
+  userId: string,
+  roleIds: string[]
+): Promise<void> {
+  const wanted = [...new Set(roleIds)];
+  await requireManageable(tx, actor, orgId, userId);
+  const found = await repo.rolesWithEnablement(tx, orgId, wanted);
+  if (found.length !== wanted.length) throw new AppError(422, MESSAGES_AUTH.roleNotFound);
+  if (found.some((r) => !r.enabled)) throw new AppError(422, MESSAGES_AUTH.roleAppNotEnabled);
+  await deleteEnabledAppRoles(tx, orgId, userId);
+  await repo.insertMemberRoles(tx, orgId, userId, wanted);
+  await audit(tx, actor, {
+    orgId,
+    action: "admin.member.roles_set",
+    targetType: "user",
+    targetId: userId,
+    metadata: { roleIds: wanted },
   });
 }
 
