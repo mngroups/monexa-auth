@@ -178,8 +178,8 @@ describe("org members, end to end", () => {
     }
   });
 
-  it("resets the password of a user only in A: temp password, must_change, all grants gone", async () => {
-    const user = await seedUser(h.db);
+  it("resets the password of a user created in A: temp password, must_change, all grants gone", async () => {
+    const user = await seedUser(h.db, { createdInOrgId: h.orgA.id });
     await addMember(h.db, user.id, h.orgA.id);
     await refresh("pw", user.id, h.orgA.id);
     await h.db
@@ -201,8 +201,41 @@ describe("org members, end to end", () => {
     expect(JSON.stringify(log[0])).not.toContain("reset-pass-123");
   });
 
+  it.each(["/members", "/members/add"])(
+    "lets the org reset an account it created through %s",
+    async (path) => {
+      const created = await h.call("POST", path, {
+        email: `own${path.replaceAll("/", "-")}@example.com`,
+        name: "Own",
+        temporaryPassword: "temp-pass-123",
+        ...(path === "/members/add" && { roleIds: [] }),
+      });
+      const data = created.json().data;
+      const userId = data.userId ?? data.member.userId;
+      const res = await h.call("POST", `/members/${userId}/reset-password`, {
+        temporaryPassword: "reset-pass-123",
+      });
+      expect(res.statusCode).toBe(200);
+    }
+  );
+
+  it.each([
+    ["created outside any org", () => null],
+    ["created in B, which they have left", () => h.orgB.id],
+  ])("refuses a reset of an account %s, even though A is its only org", async (_, origin) => {
+    const user = await seedUser(h.db, { createdInOrgId: origin(), passwordHash: "untouched" });
+    const added = await h.call("POST", "/members/add", { email: user.email, roleIds: [] });
+    expect(added.json().data.created).toBe(false);
+    const res = await h.call("POST", `/members/${user.id}/reset-password`, {
+      temporaryPassword: "reset-pass-123",
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toBe(MESSAGES_AUTH.resetNotAllowed);
+    expect((await getUser(h.db, user.id)).passwordHash).toBe("untouched");
+  });
+
   it("refuses a reset (403 resetNotAllowed) for a user also in B, or a platform admin", async () => {
-    const both = await seedUser(h.db);
+    const both = await seedUser(h.db, { createdInOrgId: h.orgA.id });
     await addMember(h.db, both.id, h.orgA.id);
     await addMember(h.db, both.id, h.orgB.id);
     await refresh("pw-both", both.id, h.orgA.id);
@@ -213,7 +246,7 @@ describe("org members, end to end", () => {
     expect(res.statusCode).toBe(403);
     expect(res.json().message).toBe(MESSAGES_AUTH.resetNotAllowed);
     expect(await hasRefresh("pw-both")).toBe(true);
-    const pa = await seedUser(h.db, { isPlatformAdmin: true });
+    const pa = await seedUser(h.db, { isPlatformAdmin: true, createdInOrgId: h.orgA.id });
     await addMember(h.db, pa.id, h.orgA.id);
     expect(
       (

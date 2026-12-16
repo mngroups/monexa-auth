@@ -130,7 +130,7 @@ describe("buildApp", () => {
       passwordChangeRequired: "Anda harus mengganti password terlebih dahulu",
       orgNotEligible: "Anda tidak memiliki akses ke organisasi ini",
       resetNotAllowed:
-        "User ini juga anggota organisasi lain; reset password hanya bisa dilakukan admin platform",
+        "Akun ini tidak dibuat di organisasi Anda atau juga dipakai di organisasi lain; reset password hanya bisa dilakukan admin platform",
       invalidCredentials: MESSAGES.invalidCredentials,
       passwordTooShort: "Password baru minimal 8 karakter",
       passwordMismatch: "Konfirmasi password tidak sama",

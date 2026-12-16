@@ -5,7 +5,7 @@ import { memberships, type UserRow } from "../db/schema/index.js";
 /**
  * Creates a user (who must change the password at first sign-in) and their membership in
  * `orgId`, in the caller's transaction. Shared by the admin member routes and service
- * provisioning. Pass `lastOrgId` to open the new user straight into that org.
+ * provisioning; the account is recorded as created in `orgId`. Pass `lastOrgId` to open the new user straight into that org.
  */
 export async function createUserWithMembership(
   tx: Db,
@@ -19,7 +19,7 @@ export async function createUserWithMembership(
   }
 ): Promise<UserRow> {
   const { orgId, ...user } = input;
-  const created = await insertUser(tx, user);
+  const created = await insertUser(tx, { ...user, createdInOrgId: orgId });
   await tx.insert(memberships).values({ orgId, userId: created.id });
   return created;
 }

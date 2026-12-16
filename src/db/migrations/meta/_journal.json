@@ -43,6 +43,13 @@
       "when": 1797344676436,
       "tag": "0005_org_themes",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797395191758,
+      "tag": "0006_user_created_in_org",
+      "breakpoints": true
     }
   ]
 }
