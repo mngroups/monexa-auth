@@ -10,7 +10,7 @@ import { type Actor, audit, iso, orConflict, type PageQuery } from "./common.js"
 import * as repo from "./platform-admins.repository.js";
 
 /** The user as the API shows it: never the password hash. */
-export const toUser = (u: UserRow) => ({
+export const toUser = (u: UserRow, orgs: repo.UserOrg[]) => ({
   id: u.id,
   email: u.email,
   username: u.username,
@@ -19,11 +19,24 @@ export const toUser = (u: UserRow) => ({
   isPlatformAdmin: u.isPlatformAdmin,
   mustChangePassword: u.mustChangePassword,
   createdAt: iso(u.createdAt),
+  orgs,
 });
+
+async function userViews(db: Db, rows: UserRow[]) {
+  const orgs = await repo.orgsOfUsers(
+    db,
+    rows.map((u) => u.id)
+  );
+  return rows.map((u) => toUser(u, orgs.get(u.id) ?? []));
+}
+
+async function userView(db: Db, row: UserRow) {
+  return (await userViews(db, [row]))[0] as ReturnType<typeof toUser>;
+}
 
 export async function listUsers(db: Db, q: PageQuery & { q?: string }) {
   const { items, total } = await repo.listUsers(db, q);
-  return { items: items.map(toUser), page: q.page, pageSize: q.pageSize, total };
+  return { items: await userViews(db, items), page: q.page, pageSize: q.pageSize, total };
 }
 
 /** The password is temporary: the user must change it at first sign-in. */
@@ -49,7 +62,7 @@ export async function createUser(
         targetId: user.id,
         metadata: { email: user.email, username: user.username },
       });
-      return toUser(user);
+      return userView(tx, user);
     })
   );
 }
@@ -63,7 +76,7 @@ export function grantPlatformAdmin(db: Db, actor: Actor, userId: string) {
       targetType: "user",
       targetId: userId,
     });
-    return toUser(user);
+    return userView(tx, user);
   });
 }
 
@@ -83,7 +96,7 @@ export function revokePlatformAdmin(db: Db, env: Env, actor: Actor, userId: stri
       targetType: "user",
       targetId: userId,
     });
-    return toUser(user);
+    return userView(tx, user);
   });
 }
 
@@ -101,7 +114,7 @@ export function setUserActive(db: Db, actor: Actor, userId: string, isActive: bo
       targetType: "user",
       targetId: userId,
     });
-    return toUser(user);
+    return userView(tx, user);
   });
 }
 
@@ -128,6 +141,6 @@ export async function resetUserPassword(
       targetType: "user",
       targetId: userId,
     });
-    return toUser(user);
+    return userView(tx, user);
   });
 }

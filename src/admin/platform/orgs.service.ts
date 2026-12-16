@@ -13,7 +13,8 @@ import * as repo from "./orgs.repository.js";
 export const toOrg = (
   o: OrganizationRow,
   logo: logos.LogoMetas | undefined,
-  theme: OrgTheme | undefined
+  theme: OrgTheme | undefined,
+  counts: repo.OrgCounts | undefined
 ) => ({
   id: o.id,
   slug: o.slug,
@@ -24,30 +25,37 @@ export const toOrg = (
   logo: toLogo(logo?.logo),
   logoDark: toLogo(logo?.logoDark),
   theme: toTheme(theme),
+  memberCount: counts?.memberCount ?? 0,
+  enabledAppCount: counts?.enabledAppCount ?? 0,
 });
 
-/** `toOrg` for several orgs, with their current logo state and theme. */
-async function withBranding(db: Db, orgs: OrganizationRow[]) {
+/** `toOrg` for several orgs, with their current logo state, theme and counts. */
+async function orgViews(db: Db, adminClientId: string, orgs: OrganizationRow[]) {
   const ids = orgs.map((o) => o.id);
   const metas = await logos.logoMetaByOrgIds(db, ids);
   const themes = await themesByOrgIds(db, ids);
-  return orgs.map((o) => toOrg(o, metas.get(o.id), themes.get(o.id)));
+  const counts = await repo.orgCounts(db, ids, adminClientId);
+  return orgs.map((o) => toOrg(o, metas.get(o.id), themes.get(o.id), counts.get(o.id)));
 }
 
-async function orgWithBranding(db: Db, o: OrganizationRow) {
-  return (await withBranding(db, [o]))[0] as ReturnType<typeof toOrg>;
+async function orgView(db: Db, adminClientId: string, o: OrganizationRow) {
+  return (await orgViews(db, adminClientId, [o]))[0] as ReturnType<typeof toOrg>;
 }
 
-async function requireOrg(db: Db, id: string) {
+export async function requireOrg(db: Db, id: string) {
   const org = await repo.findOrg(db, id);
   if (!org) throw new AppError(404, MESSAGES_AUTH.orgNotFound);
   return org;
 }
 
-export async function listOrgs(db: Db, q: PageQuery & { q?: string }) {
+export async function getOrg(db: Db, adminClientId: string, id: string) {
+  return orgView(db, adminClientId, await requireOrg(db, id));
+}
+
+export async function listOrgs(db: Db, adminClientId: string, q: PageQuery & { q?: string }) {
   const { items, total } = await repo.listOrgs(db, q);
   return {
-    items: await withBranding(db, items),
+    items: await orgViews(db, adminClientId, items),
     page: q.page,
     pageSize: q.pageSize,
     total,
@@ -65,13 +73,14 @@ export function createOrg(db: Db, actor: Actor, input: { slug: string; name: str
         orgId: org.id,
         metadata: { slug: org.slug, name: org.name },
       });
-      return toOrg(org, undefined, undefined);
+      return toOrg(org, undefined, undefined, undefined);
     })
   );
 }
 
 export function updateOrg(
   db: Db,
+  adminClientId: string,
   actor: Actor,
   id: string,
   input: Partial<{ slug: string; name: string }>
@@ -87,12 +96,18 @@ export function updateOrg(
         orgId: id,
         metadata: { fields: Object.keys(input) },
       });
-      return orgWithBranding(tx, org);
+      return orgView(tx, adminClientId, org);
     })
   );
 }
 
-export function setOrgActive(db: Db, actor: Actor, id: string, isActive: boolean) {
+export function setOrgActive(
+  db: Db,
+  adminClientId: string,
+  actor: Actor,
+  id: string,
+  isActive: boolean
+) {
   return db.transaction(async (tx) => {
     const org = await repo.updateOrg(tx, id, { isActive });
     if (!org) throw new AppError(404, MESSAGES_AUTH.orgNotFound);
@@ -102,7 +117,7 @@ export function setOrgActive(db: Db, actor: Actor, id: string, isActive: boolean
       targetId: id,
       orgId: id,
     });
-    return orgWithBranding(tx, org);
+    return orgView(tx, adminClientId, org);
   });
 }
 

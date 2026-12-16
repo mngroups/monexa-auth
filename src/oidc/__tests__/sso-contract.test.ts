@@ -20,6 +20,7 @@ import { buildApp } from "../../app.js";
 import { PNG } from "../../branding/__tests__/files.js";
 import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { upsertLogo } from "../../branding/logo.repository.js";
+import { upsertTheme } from "../../branding/org-theme.repository.js";
 import type { Db } from "../../db/client.js";
 import {
   activityLog,
@@ -88,6 +89,10 @@ class Browser {
 
   get(url: string) {
     return this.request(url);
+  }
+
+  set(name: string, value: string) {
+    this.cookies.set(name, value);
   }
 
   /** Drops cookies by name prefix, e.g. to act as a browser from before they existed. */
@@ -475,6 +480,130 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     );
     const adminHtml = await page(await kitApp(env.ADMIN_CLIENT_ID, secret));
     expect(adminHtml).toContain("Admin Console");
+  });
+
+  describe("the organization's look", () => {
+    const HERO = "#7c3aed";
+    const brandOf = (html: string) => /<html[^>]*style="--brand:(#[0-9a-f]{6});/.exec(html)?.[1];
+    const setTheme = (orgId: string, userId: string, heroColor = HERO) =>
+      upsertTheme(db, orgId, { mode: "dark", heroColor }, userId);
+    const loginPage = async (
+      b: Browser,
+      kit: FastifyInstance,
+      extra: Record<string, string> = {}
+    ) => {
+      const { next } = await authorize(b, kit, { prompt: "login", ...extra });
+      return (await b.get(next)).text();
+    };
+    /** A browser that has signed in to `orgId` through this app. */
+    const signedIn = async (kit: FastifyInstance, email: string, orgId: string) => {
+      const b = new Browser();
+      const { next, state } = await authorize(b, kit, { org_hint: orgId });
+      await codeFrom(b, await b.post(next, login(next, email)), state);
+      return b;
+    };
+
+    it("brands the next sign-in with the organization last signed in to", async () => {
+      const { orgA, user, kit } = await scenario();
+      await setTheme(orgA.id, user.id);
+      const logo = { orgId: orgA.id, content: PNG, mime: "image/png", updatedBy: user.id };
+      await upsertLogo(db, { ...logo, etag: "look" });
+      expect(brandOf(await loginPage(new Browser(), kit))).toBeUndefined();
+
+      const html = await loginPage(await signedIn(kit, user.email, orgA.id), kit);
+      expect(brandOf(html)).toBe(HERO);
+      expect(html).toContain(`src="/branding/orgs/${orgA.slug}/logo"`);
+    });
+
+    it("keeps the remembered organization in a long-lived, script-proof cookie", async () => {
+      const { orgA, user, kit } = await scenario();
+      const b = new Browser();
+      const { next } = await authorize(b, kit, { org_hint: orgA.id });
+      const done = await b.post(next, login(next, user.email));
+      const cookie = done.headers.getSetCookie().find((c) => c.startsWith("_monexa_org="));
+      expect(cookie).toBe(
+        `_monexa_org=${orgA.id}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax`
+      );
+    });
+
+    it("prefers org_hint, even when the hinted organization has no look of its own", async () => {
+      const { orgA, orgB, user, kit } = await scenario();
+      await setTheme(orgA.id, user.id);
+      const b = await signedIn(kit, user.email, orgA.id);
+      expect(brandOf(await loginPage(b, kit, { org_hint: orgB.slug }))).toBeUndefined();
+      await setTheme(orgB.id, user.id, "#be123c");
+      expect(brandOf(await loginPage(b, kit, { org_hint: orgB.slug }))).toBe("#be123c");
+      expect(brandOf(await loginPage(b, kit, { org_hint: "no-such-org" }))).toBe(HERO);
+    });
+
+    it("ignores a remembered organization that is inactive or lacks this app", async () => {
+      const { orgA, user, kit } = await scenario();
+      const other = await scenario();
+      await setTheme(orgA.id, user.id);
+      const b = await signedIn(kit, user.email, orgA.id);
+      expect(brandOf(await loginPage(b, other.kit))).toBeUndefined();
+      await db.update(organizations).set({ isActive: false }).where(eq(organizations.id, orgA.id));
+      expect(brandOf(await loginPage(b, kit))).toBeUndefined();
+    });
+
+    it("ignores a tampered cookie", async () => {
+      const { kit } = await scenario();
+      const b = new Browser();
+      b.set("_monexa_org", "x%22%3E%3C/style%3E'--");
+      const html = await loginPage(b, kit);
+      expect(html).toContain('name="identifier"');
+      expect(brandOf(html)).toBeUndefined();
+    });
+
+    it("shows the name and first letter for a colour without a logo", async () => {
+      const { orgA, user, kit } = await scenario();
+      await setTheme(orgA.id, user.id);
+      const html = await loginPage(new Browser(), kit, { org_hint: orgA.slug });
+      // The stylesheet hides a plain `.brand` in the card: only `.brand-org` shows.
+      expect(html).toContain('<div class="brand brand-org">');
+      expect(html).toContain('<span class="brand-mark brand-initial" aria-hidden="true">A</span>');
+      expect(html).toContain('<span class="brand-name">Alpha</span>');
+      expect(html).not.toContain("brand-logo");
+    });
+
+    it("puts its colour over the app's panel colours and keeps the app's text", async () => {
+      const { app, orgA, user, kit } = await scenario();
+      await setTheme(orgA.id, user.id);
+      await db.insert(appBranding).values({
+        appId: app.id,
+        headline: "Teks aplikasi",
+        colorFrom: "#005a6b",
+        colorTo: "#007a91",
+        updatedBy: user.id,
+      });
+      const html = await loginPage(new Browser(), kit, { org_hint: orgA.slug });
+      expect(html).toContain("Teks aplikasi");
+      expect(html).toContain(`--sc-to:${HERO}"`);
+      expect(html).not.toContain("#005a6b");
+    });
+
+    it("does not skip the organization picker", async () => {
+      const { orgA, user, kit } = await scenario();
+      const b = await signedIn(kit, user.email, orgA.id);
+      const { next } = await authorize(b, kit, { prompt: "login" });
+      const res = await b.post(next, login(next, user.email));
+      expect(await res.text()).toContain('value="select-org"');
+    });
+
+    it("is never remembered for the admin console", async () => {
+      const { orgA, user, kit } = await scenario();
+      await setTheme(orgA.id, user.id);
+      // Seeded by the test above.
+      const [admin] = await db
+        .select({ id: appsTable.id })
+        .from(appsTable)
+        .where(eq(appsTable.clientId, env.ADMIN_CLIENT_ID));
+      await enableApp(db, orgA.id, (admin as { id: string }).id);
+      const b = await signedIn(kit, user.email, orgA.id);
+      const adminKit = await kitApp(env.ADMIN_CLIENT_ID, "unused");
+      expect(brandOf(await loginPage(b, adminKit))).toBeUndefined();
+      expect(brandOf(await loginPage(b, adminKit, { org_hint: orgA.slug }))).toBe(HERO);
+    });
   });
 
   it("reuses the remembered grant for a slug org_hint naming the same org", async () => {

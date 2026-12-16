@@ -8,7 +8,7 @@ import { hashPassword } from "../../users/passwords.js";
 import { type Actor, audit, orConflict, type PageQuery } from "../platform/common.js";
 import * as repo from "./members.repository.js";
 
-type Member = repo.MemberRow & { roles: { id: string; name: string; appId: string }[] };
+export type Member = repo.MemberRow & { roles: repo.MemberRole[] };
 
 const withRoles = async (db: Db, orgId: string, members: repo.MemberRow[]): Promise<Member[]> => {
   const roles = await repo.rolesOfMembers(

@@ -1,6 +1,14 @@
-import { and, asc, count, eq, ilike, ne, or } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { memberRoles, memberships, roles, type UserRow, users } from "../../db/schema/index.js";
+import {
+  apps,
+  memberRoles,
+  memberships,
+  orgApps,
+  roles,
+  type UserRow,
+  users,
+} from "../../db/schema/index.js";
 import { containsPattern, type PageQuery, paging } from "../platform/common.js";
 
 export type MemberRow = {
@@ -10,7 +18,10 @@ export type MemberRow = {
   name: string;
   mustChangePassword: boolean;
   isActive: boolean;
+  accountActive: boolean;
 };
+
+export type MemberRole = { id: string; name: string; appId: string; appName: string };
 
 const memberColumns = {
   userId: users.id,
@@ -19,6 +30,7 @@ const memberColumns = {
   name: users.name,
   mustChangePassword: users.mustChangePassword,
   isActive: memberships.isActive,
+  accountActive: users.isActive,
 };
 
 export async function listMembers(db: Db, orgId: string, q: PageQuery & { q?: string }) {
@@ -58,19 +70,25 @@ export async function findMember(
   return row;
 }
 
-/** The member's roles in this org, as `{ id, name, appId }`, by user id. */
+/** Each member's roles in this org, of apps enabled for it, by user id. */
 export async function rolesOfMembers(db: Db, orgId: string, userIds: string[]) {
-  const byUser = new Map<string, { id: string; name: string; appId: string }[]>();
+  const byUser = new Map<string, MemberRole[]>();
   if (userIds.length === 0) return byUser;
   const rows = await db
-    .select({ userId: memberRoles.userId, id: roles.id, name: roles.name, appId: roles.appId })
+    .select({
+      userId: memberRoles.userId,
+      id: roles.id,
+      name: roles.name,
+      appId: roles.appId,
+      appName: apps.name,
+    })
     .from(memberRoles)
     .innerJoin(roles, eq(roles.id, memberRoles.roleId))
-    .where(eq(memberRoles.orgId, orgId))
+    .innerJoin(apps, eq(apps.id, roles.appId))
+    .innerJoin(orgApps, and(eq(orgApps.appId, roles.appId), eq(orgApps.orgId, memberRoles.orgId)))
+    .where(and(eq(memberRoles.orgId, orgId), inArray(memberRoles.userId, userIds)))
     .orderBy(asc(roles.name), asc(roles.id));
-  const wanted = new Set(userIds);
   for (const { userId, ...role } of rows) {
-    if (!wanted.has(userId)) continue;
     byUser.set(userId, [...(byUser.get(userId) ?? []), role]);
   }
   return byUser;
@@ -100,6 +118,26 @@ export async function deleteMemberRoles(db: Db, orgId: string, userId: string) {
   await db
     .delete(memberRoles)
     .where(and(eq(memberRoles.orgId, orgId), eq(memberRoles.userId, userId)));
+}
+
+/**
+ * Like `deleteMemberRoles`, but keeps roles of apps the org has switched off: they are hidden,
+ * and come back when the app does.
+ */
+export async function deleteEnabledAppRoles(db: Db, orgId: string, userId: string) {
+  const enabled = db
+    .select({ id: roles.id })
+    .from(roles)
+    .innerJoin(orgApps, and(eq(orgApps.appId, roles.appId), eq(orgApps.orgId, orgId)));
+  await db
+    .delete(memberRoles)
+    .where(
+      and(
+        eq(memberRoles.orgId, orgId),
+        eq(memberRoles.userId, userId),
+        inArray(memberRoles.roleId, enabled)
+      )
+    );
 }
 
 export async function setMembershipActive(

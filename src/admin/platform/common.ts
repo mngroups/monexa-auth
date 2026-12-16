@@ -70,13 +70,23 @@ export function audit(
 /** Escapes `%`, `_` and `\` so user input matches literally inside `ILIKE`. */
 export const containsPattern = (q: string): string => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
 
-export function isUniqueViolation(error: unknown): boolean {
+type UniqueViolation = { code: "23505"; constraint?: string; constraint_name?: string };
+
+function uniqueViolation(error: unknown): UniqueViolation | undefined {
   let current: unknown = error;
   for (let depth = 0; current && depth < 3; depth++) {
-    if ((current as { code?: unknown }).code === "23505") return true;
+    if ((current as { code?: unknown }).code === "23505") return current as UniqueViolation;
     current = (current as { cause?: unknown }).cause;
   }
-  return false;
+  return undefined;
+}
+
+export const isUniqueViolation = (error: unknown): boolean => uniqueViolation(error) !== undefined;
+
+/** The unique constraint or index a statement violated (drivers differ on the field name). */
+export function violatedConstraint(error: unknown): string | undefined {
+  const violation = uniqueViolation(error);
+  return violation?.constraint ?? violation?.constraint_name;
 }
 
 /** Runs `fn`; a unique-constraint violation becomes a 409 with `message`. */

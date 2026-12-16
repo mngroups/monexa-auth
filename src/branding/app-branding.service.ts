@@ -17,7 +17,7 @@ export const APP_IMAGE_MAX_BYTES: Record<AppImageKind, number> = {
 
 const HEX = /^#[0-9a-f]{6}$/;
 /** White text needs at least this contrast on the gradient's colours (WCAG AA, normal text). */
-const MIN_CONTRAST = 4.5;
+export const MIN_CONTRAST = 4.5;
 
 /** WCAG 2.x relative luminance of a `#rrggbb` colour. */
 export function luminance(hex: string): number {

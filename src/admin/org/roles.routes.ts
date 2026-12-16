@@ -3,12 +3,11 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
-import type { Env } from "../../env.js";
 import { PERMISSIONS } from "../../permissions.js";
-import { requireAdmin } from "../guard.js";
-import { actorOf, ORG_PREFIX, orgOf, routeMeta, userIdParams } from "./common.js";
+import { actorOf, userIdParams } from "./common.js";
 import { memberSchema } from "./members.routes.js";
 import * as service from "./roles.service.js";
+import { applyScope, type MemberScope, scopeMeta } from "./scope.js";
 
 const orgRoleSchema = z.object({
   id: z.string(),
@@ -18,16 +17,22 @@ const orgRoleSchema = z.object({
   appName: z.string(),
 });
 
-export async function memberRoleRoutes(app: FastifyInstance, { db, env }: { db: Db; env: Env }) {
-  app.addHook("onRequest", requireAdmin({ db, env }, PERMISSIONS.roleAssign));
+export async function memberRoleRoutes(
+  app: FastifyInstance,
+  { db, scope }: { db: Db; scope: MemberScope }
+) {
+  applyScope(app, db, scope, PERMISSIONS.roleAssign);
+  const { orgOf } = scope;
+  const routeMeta = scopeMeta(scope);
   const r = app.withTypeProvider<ZodTypeProvider>();
 
   r.get(
-    `${ORG_PREFIX}/roles`,
+    `${scope.prefix}/roles`,
     {
       schema: {
         ...routeMeta,
         summary: "List the roles of apps enabled for the org",
+        params: scope.params,
         response: { 200: envelopeSchema(z.array(orgRoleSchema)) },
       },
     },
@@ -37,13 +42,13 @@ export async function memberRoleRoutes(app: FastifyInstance, { db, env }: { db: 
   );
 
   r.put(
-    `${ORG_PREFIX}/members/:userId/roles`,
+    `${scope.prefix}/members/:userId/roles`,
     {
       schema: {
         ...routeMeta,
         summary:
           "Set a member's roles (replaces them); each role's app must be enabled for the org",
-        params: userIdParams,
+        params: scope.params.extend(userIdParams.shape),
         body: z.object({ roleIds: z.array(z.uuid()).max(100) }),
         response: { 200: envelopeSchema(memberSchema) },
       },

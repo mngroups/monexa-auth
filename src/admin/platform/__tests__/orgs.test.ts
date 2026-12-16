@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
-import { seedApp, seedOrg, seedUser } from "../../../__tests__/fixtures.js";
+import { addMember, enableApp, seedApp, seedOrg, seedUser } from "../../../__tests__/fixtures.js";
 import { apps, oidcStore } from "../../../db/schema/index.js";
+import { MESSAGES_AUTH } from "../../../messages.js";
 import {
   type Admin,
   activityOf,
@@ -44,6 +45,35 @@ describe("orgs", () => {
       expect(rows, action).toHaveLength(1);
       expect(rows[0]).toMatchObject({ actorUserId: h.user.id, orgId: org.id, targetId: org.id });
     }
+  });
+
+  it("counts every membership, and the enabled active apps without the admin app", async () => {
+    const org = await seedOrg(h.db);
+    const other = await seedOrg(h.db);
+    await addMember(h.db, (await seedUser(h.db)).id, org.id);
+    await addMember(h.db, (await seedUser(h.db)).id, org.id, false);
+    const active = await seedApp(h.db);
+    const inactive = await seedApp(h.db, { isActive: false });
+    for (const app of [active, inactive, h.adminApp]) await enableApp(h.db, org.id, app.id);
+
+    const counts = { memberCount: 2, enabledAppCount: 1 };
+    const items = (await h.call("GET", "/orgs?pageSize=100")).json().data.items;
+    const of = (id: string) => items.find((o: { id: string }) => o.id === id);
+    expect(of(org.id)).toMatchObject(counts);
+    expect(of(other.id)).toMatchObject({ memberCount: 0, enabledAppCount: 0 });
+    expect((await h.call("GET", `/orgs/${org.id}`)).json().data).toEqual(of(org.id));
+    expect((await h.call("PATCH", `/orgs/${org.id}`, { name: "Baru" })).json().data).toMatchObject(
+      counts
+    );
+    const created = await h.call("POST", "/orgs", { slug: "kosong", name: "Kosong" });
+    expect(created.json().data).toMatchObject({ memberCount: 0, enabledAppCount: 0 });
+  });
+
+  it("answers 404 for one unknown org", async () => {
+    expect((await h.call("GET", `/orgs/${MISSING_ID}`)).statusCode).toBe(404);
+    expect((await h.call("GET", `/orgs/${MISSING_ID}`)).json().message).toBe(
+      MESSAGES_AUTH.orgNotFound
+    );
   });
 
   it("answers 422 for invalid input, 409 for a taken slug and 404 for unknown orgs, without activity", async () => {

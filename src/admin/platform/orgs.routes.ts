@@ -6,6 +6,7 @@ import { orgThemeSchema } from "../../branding/org-theme.service.js";
 import { readLogoUpload } from "../../branding/upload.js";
 import { logoVariantQuery } from "../../branding/variant.js";
 import type { Db } from "../../db/client.js";
+import type { Env } from "../../env.js";
 import { logoSchema } from "../org/branding.routes.js";
 import {
   actorOf,
@@ -34,6 +35,9 @@ export const orgSchema = z.object({
   logo: logoSchema.nullable(),
   logoDark: logoSchema.nullable(),
   theme: orgThemeSchema,
+  memberCount: z.number().int(),
+  /** Enabled for the org and active, without the admin app. */
+  enabledAppCount: z.number().int(),
 });
 
 const orgAppSchema = z.object({
@@ -51,9 +55,10 @@ const orgAppListItemSchema = z.object({
 });
 const orgAppParams = z.object({ id: z.uuid(), appId: z.uuid() });
 
-export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
+export async function orgRoutes(app: FastifyInstance, { db, env }: { db: Db; env: Env }) {
   const r = app.withTypeProvider<ZodTypeProvider>();
   const base = `${PLATFORM_PREFIX}/orgs`;
+  const adminClientId = env.ADMIN_CLIENT_ID;
 
   r.get(
     base,
@@ -66,7 +71,7 @@ export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
       },
     },
     async (request, reply) => {
-      reply.ok(await service.listOrgs(db, request.query));
+      reply.ok(await service.listOrgs(db, adminClientId, request.query));
     }
   );
 
@@ -85,6 +90,21 @@ export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
     }
   );
 
+  r.get(
+    `${base}/:id`,
+    {
+      schema: {
+        ...routeMeta,
+        summary: "One org",
+        params: idParams,
+        response: { 200: envelopeSchema(orgSchema) },
+      },
+    },
+    async (request, reply) => {
+      reply.ok(await service.getOrg(db, adminClientId, request.params.id));
+    }
+  );
+
   r.patch(
     `${base}/:id`,
     {
@@ -99,7 +119,15 @@ export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
       },
     },
     async (request, reply) => {
-      reply.ok(await service.updateOrg(db, actorOf(request), request.params.id, request.body));
+      reply.ok(
+        await service.updateOrg(
+          db,
+          adminClientId,
+          actorOf(request),
+          request.params.id,
+          request.body
+        )
+      );
     }
   );
 
@@ -118,7 +146,15 @@ export async function orgRoutes(app: FastifyInstance, { db }: { db: Db }) {
         },
       },
       async (request, reply) => {
-        reply.ok(await service.setOrgActive(db, actorOf(request), request.params.id, isActive));
+        reply.ok(
+          await service.setOrgActive(
+            db,
+            adminClientId,
+            actorOf(request),
+            request.params.id,
+            isActive
+          )
+        );
       }
     );
   }
