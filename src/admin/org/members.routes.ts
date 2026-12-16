@@ -3,36 +3,40 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { Db } from "../../db/client.js";
-import type { Env } from "../../env.js";
 import { PERMISSIONS } from "../../permissions.js";
-import { requireAdmin } from "../guard.js";
-import {
-  actorOf,
-  ORG_PREFIX,
-  orgOf,
-  pageOf,
-  pageQuery,
-  routeMeta,
-  userIdParams,
-} from "./common.js";
+import { actorOf, pageOf, pageQuery, userIdParams } from "./common.js";
 import * as service from "./members.service.js";
+import { applyScope, type MemberScope, scopeMeta } from "./scope.js";
 
 export const memberSchema = z.object({
   userId: z.string(),
   email: z.string(),
   username: z.string().nullable(),
   name: z.string(),
+  /** The membership in this org. */
   isActive: z.boolean(),
+  /** The account itself: off means it cannot sign in anywhere. */
+  accountActive: z.boolean(),
   mustChangePassword: z.boolean(),
-  roles: z.array(z.object({ id: z.string(), name: z.string(), appId: z.string() })),
+  /** Only roles of apps enabled for the org. */
+  roles: z.array(
+    z.object({ id: z.string(), name: z.string(), appId: z.string(), appName: z.string() })
+  ),
 });
 
 const temporaryPassword = z.string().max(128);
 
-export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; env: Env }) {
-  app.addHook("onRequest", requireAdmin({ db, env }, PERMISSIONS.memberManage));
+export async function memberRoutes(
+  app: FastifyInstance,
+  { db, scope }: { db: Db; scope: MemberScope }
+) {
+  applyScope(app, db, scope, PERMISSIONS.memberManage);
+  const { orgOf } = scope;
+  const routeMeta = scopeMeta(scope);
+  const orgParams = scope.params;
+  const memberParams = orgParams.extend(userIdParams.shape);
   const r = app.withTypeProvider<ZodTypeProvider>();
-  const base = `${ORG_PREFIX}/members`;
+  const base = `${scope.prefix}/members`;
   const member = envelopeSchema(memberSchema);
 
   r.get(
@@ -41,6 +45,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
       schema: {
         ...routeMeta,
         summary: "List/search the org's members with their roles",
+        params: orgParams,
         querystring: pageQuery.extend({ q: z.string().trim().min(1).optional() }),
         response: { 200: envelopeSchema(pageOf(memberSchema)) },
       },
@@ -56,6 +61,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
       schema: {
         ...routeMeta,
         summary: "Create a user with a temporary password and add them to the org",
+        params: orgParams,
         body: z.object({
           email: z.email().max(254),
           username: z
@@ -81,6 +87,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
       schema: {
         ...routeMeta,
         summary: "Add an existing user to the org by email",
+        params: orgParams,
         body: z.object({ email: z.email().max(254) }),
         response: { 200: member },
       },
@@ -98,7 +105,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
       schema: {
         ...routeMeta,
         summary: "Remove a member from the org (and end their grants for it)",
-        params: userIdParams,
+        params: memberParams,
         response: { 200: envelopeSchema(z.object({ userId: z.string() })) },
       },
     },
@@ -119,7 +126,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
         schema: {
           ...routeMeta,
           summary: `${verb[0]?.toUpperCase()}${verb.slice(1)} a membership`,
-          params: userIdParams,
+          params: memberParams,
           response: { 200: member },
         },
       },
@@ -143,7 +150,7 @@ export async function memberRoutes(app: FastifyInstance, { db, env }: { db: Db; 
       schema: {
         ...routeMeta,
         summary: "Set a temporary password (only for users whose every membership is in this org)",
-        params: userIdParams,
+        params: memberParams,
         body: z.object({ temporaryPassword }),
         response: { 200: member },
       },

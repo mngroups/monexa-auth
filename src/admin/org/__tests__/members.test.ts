@@ -8,7 +8,7 @@ import {
   seedRole,
   seedUser,
 } from "../../../__tests__/fixtures.js";
-import { memberRoles, memberships, oidcStore } from "../../../db/schema/index.js";
+import { memberRoles, memberships, oidcStore, orgApps } from "../../../db/schema/index.js";
 import { MESSAGES_AUTH } from "../../../messages.js";
 import { verifyPassword } from "../../../users/passwords.js";
 import { activityOf, allActivity, MISSING_ID } from "../../__tests__/harness.js";
@@ -82,9 +82,44 @@ describe("org members, end to end", () => {
     await assignRole(h.db, existing.id, h.orgA.id, role.id);
     const list = (await h.call("GET", "/members")).json().data;
     const item = list.items.find((m: { userId: string }) => m.userId === existing.id);
-    expect(item.roles).toEqual([{ id: role.id, name: "viewer", appId: h.adminApp.id }]);
+    expect(item.roles).toEqual([
+      { id: role.id, name: "viewer", appId: h.adminApp.id, appName: "Admin" },
+    ]);
     expect(JSON.stringify(list)).not.toContain("passwordHash");
     expect((await h.call("GET", "/members?q=fresh")).json().data.total).toBe(1);
+  });
+
+  it("hides roles of a disabled app, keeps them on save and shows them again when re-enabled", async () => {
+    const user = await seedUser(h.db);
+    await addMember(h.db, user.id, h.orgA.id);
+    const off = await seedApp(h.db, { name: "Off" });
+    const on = await seedApp(h.db, { name: "On" });
+    await enableApp(h.db, h.orgA.id, off.id);
+    await enableApp(h.db, h.orgA.id, on.id);
+    const offRole = await seedRole(h.db, off.id, "lama");
+    const onRole = await seedRole(h.db, on.id, "baru");
+    await assignRole(h.db, user.id, h.orgA.id, offRole.id);
+    await assignRole(h.db, user.id, h.orgA.id, onRole.id);
+    const roleNames = async () =>
+      (await h.call("GET", `/members?q=${user.email}`))
+        .json()
+        .data.items[0].roles.map((r: { name: string }) => r.name);
+
+    await h.db.delete(orgApps).where(eq(orgApps.appId, off.id));
+    expect(await roleNames()).toEqual(["baru"]);
+    const saved = await h.call("PUT", `/members/${user.id}/roles`, { roleIds: [] });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json().data.roles).toEqual([]);
+
+    await enableApp(h.db, h.orgA.id, off.id);
+    expect(await roleNames()).toEqual(["lama"]);
+  });
+
+  it("says when a member's account is off everywhere", async () => {
+    const user = await seedUser(h.db, { isActive: false });
+    await addMember(h.db, user.id, h.orgA.id);
+    const res = await h.call("GET", `/members?q=${user.email}`);
+    expect(res.json().data.items[0]).toMatchObject({ isActive: true, accountActive: false });
   });
 
   it("answers 404 when adding an unknown email, 409/422 on bad creates, with no activity", async () => {

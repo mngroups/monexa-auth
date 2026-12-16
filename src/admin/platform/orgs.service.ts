@@ -38,7 +38,7 @@ async function orgWithBranding(db: Db, o: OrganizationRow) {
   return (await withBranding(db, [o]))[0] as ReturnType<typeof toOrg>;
 }
 
-async function requireOrg(db: Db, id: string) {
+export async function requireOrg(db: Db, id: string) {
   const org = await repo.findOrg(db, id);
   if (!org) throw new AppError(404, MESSAGES_AUTH.orgNotFound);
   return org;
