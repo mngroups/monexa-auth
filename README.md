@@ -50,7 +50,7 @@ As a platform admin, in the admin UI (or the API, see `openapi/openapi.json`):
 1. **Create the app:** client id, redirect URIs, grants, access TTL and refresh TTL. The client secret is returned once.
 2. **Fill its permission catalog:** strings like `invoice:read` or `org.member:manage`. Roles can only use catalog permissions, and `platform:*` is never granted through roles.
 3. **Create roles** for the app from catalog permissions.
-4. **Brand the org (optional):** upload its login logo (PNG, JPEG or WebP, ≤ 512 KB) on the Organizations page, or let its org admins do it (`org.branding:manage`, part of "Org Admin"). Each org has two logo variants: `default` (for light backgrounds, required for branding to show) and an optional `dark` (white or light, for dark backgrounds). Upload or remove one with `PUT`/`DELETE /api/admin/org/logo?variant=default|dark` (or `/api/admin/platform/orgs/:id/logo?variant=...` for platform admins); a missing variant means `default`, any other value is a 422, and removing one variant leaves the other. The admin responses carry `logo` and `logoDark` (`{ etag, updatedAt }` or `null`). The public `GET /branding/orgs/:slug/logo?variant=dark` answers 404 when the org has no dark logo; the sign-in pages render a `<picture>` whose `prefers-color-scheme: dark` source is present only when a dark logo exists. Apps that set `AUTH_ORG_HINT` to the org's slug show it on the login page. After upgrading, re-run `pnpm auth:bootstrap` once so existing installs get the new permission.
+4. **Brand the org (optional):** upload its login logo (PNG, JPEG or WebP, ≤ 512 KB) on the Organizations page, or let its org admins do it (`org.branding:manage`, part of "Org Admin"). Each org has two logo variants: `default` (for light backgrounds, required for branding to show) and an optional `dark` (white or light, for dark backgrounds). Upload or remove one with `PUT`/`DELETE /api/admin/org/logo?variant=default|dark` (or `/api/admin/platform/orgs/:id/logo?variant=...` for platform admins); a missing variant means `default`, any other value is a 422, and removing one variant leaves the other. The admin responses carry `logo` and `logoDark` (`{ etag, updatedAt }` or `null`). The public `GET /branding/orgs/:slug/logo?variant=dark` answers 404 when the org has no dark logo; the sign-in pages render a `<picture>` whose `prefers-color-scheme: dark` source is present only when a dark logo exists. Apps that set `AUTH_ORG_HINT` to the org's slug show it on the login page; `GET /branding/org-logos/:orgId` serves the same logo by org id, for an app's shell. After upgrading, re-run `pnpm auth:bootstrap` once so existing installs get the new permission.
    The same page sets the org's **app theme**: light or dark and an optional hero colour (`PUT /api/admin/org/theme`, or `/api/admin/platform/orgs/:id/theme`). Apps read it by org id from the public `GET /branding/org-themes/:orgId` (`{ mode, heroColor }`, cached 5 minutes; 404 for an unknown or inactive org).
 5. **Enable the app for an org**, add members to the org and assign them roles. Org admins (a role holding the `org.*` permissions) manage members, role assignments and the activity log of their own org only. Platform admins can do the same in any org, by id (`platform:all` satisfies every admin permission); unlike org admins they may also act on other platform admins and reset any user's password. An org admin resets a password only for an account created in their org (`users.created_in_org_id`) that is in no other org: adding an existing account by email gives no control over it. Nobody can change their own roles, membership or password through the admin API. The admin app itself cannot be deactivated.
 
@@ -102,6 +102,24 @@ Rules and errors (the envelope's `data.reason` carries the machine-readable reas
 | 422    | `unknown_role` (role must belong to the calling app; other apps' roles are refused), invalid body                                                                  |
 
 Existing users are attached by email: their name and password are never changed, and for an existing user the response echoes the request's `name`, not the stored one. Concurrent calls for the same email are safe (the loser takes the existing-user path). Each call writes a `service.member.provisioned` activity row (no actor user; `metadata.clientId` names the app).
+
+### Member limits
+
+An app may cap how many people of an org use it, with a token of scope `members:limit`:
+
+- `PUT /api/service/orgs/:orgId/member-limit` with `{ "max_members": 5, "upgrade_hint": "Naik ke paket X untuk menambah staf." }`. `max_members: null` removes the limit; `upgrade_hint` (or null) is shown after the refusal.
+- `GET` on the same path. Both answer `{ max_members, used }`.
+
+It counts active members holding at least one role of that app. Whatever would raise the count past the limit (adding a person, giving a first role, reactivating, provisioning) answers 403 with reason `member_limit`, for platform admins too. Lowering a limit takes nobody's access away.
+
+### Members managed from inside an app
+
+With a token of scope `members:manage`, an app's own managers run its members without opening the admin UI. Under `/api/service/orgs/:orgId`: `GET /members`, `GET /roles`, `POST /members` (add by email), `PUT /members/:userId/roles`, and `POST /members/:userId/{deactivate,activate,remove,reset-password}`.
+
+- Only the calling app's roles are shown or changed. Suspending or removing someone leaves their other apps alone; the membership goes only when no app of the org uses it any more.
+- Every change names `actor_user_id`. They must use the app in that org themselves (or be a platform admin) and cannot change their own access. **The calling app must check that they may manage members**, and must take the id from its own verified session, never from user input.
+- A password can be reset only for an account created in the org that no other org and no other app uses.
+- Temporary passwords are returned once. Each change writes a `service.member.*` activity row with the actor.
 
 ### Registering permissions for an intake workflow
 
@@ -159,7 +177,7 @@ Token endpoint failures carry exactly one of these in `error_description`:
 | `REFRESH_REUSE_GRACE_SECONDS`               | `30`                                  | A rotated refresh token presented again within this window gets a new token set instead of revoking the grant (parallel refreshes); later reuse revokes it. `0` = off |
 | `LOCKOUT_MAX_FAILURES` / `LOCKOUT_MINUTES`  | `5` / `15`                            | Password lockout                                                                                                                                                      |
 | `CORS_ORIGINS`                              | -                                     | Comma-separated. Empty means no CORS                                                                                                                                  |
-| `RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_MAX`   | `300` / `10`                          | Per minute. `/health` and `/ready` are never limited                                                                                                                  |
+| `RATE_LIMIT_MAX` / `LOGIN_RATE_LIMIT_MAX`   | `300` / `10`                          | Per minute and IP; service routes also per organization. `/health` and `/ready` are never limited                                                                     |
 | `TRUST_PROXY`                               | `false`                               | `true` behind a proxy that sets `X-Forwarded-For`                                                                                                                     |
 | `CRON_SECRET`                               | -                                     | At least 16 chars. Mounts `GET /api/cron/cleanup` for Vercel Cron (bearer auth)                                                                                       |
 | `BOOTSTRAP_ADMIN_EMAIL` / `_PASSWORD`       | -                                     | Only for `pnpm auth:bootstrap`                                                                                                                                        |

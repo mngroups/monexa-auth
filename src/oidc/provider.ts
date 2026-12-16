@@ -72,8 +72,8 @@ export function createProvider({ env, db }: { env: Env; db: Db }): Provider {
     // An app may name the org to sign in to; the interaction uses it when it is eligible.
     extraParams: ["org_hint"],
     interactions: { url: (_ctx, interaction) => `${INTERACTION_PREFIX}/${interaction.uid}` },
-    // `members:provision` is for service tokens (client_credentials); see src/service/guard.ts.
-    scopes: ["openid", "offline_access", SERVICE_SCOPES.membersProvision],
+    // The service scopes are for service tokens (client_credentials); see src/service/guard.ts.
+    scopes: ["openid", "offline_access", ...Object.values(SERVICE_SCOPES)],
     features: {
       clientCredentials: { enabled: true },
       devInteractions: { enabled: false },

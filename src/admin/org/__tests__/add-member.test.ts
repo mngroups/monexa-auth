@@ -8,6 +8,7 @@ import {
   seedUser,
 } from "../../../__tests__/fixtures.js";
 import { memberships, users } from "../../../db/schema/index.js";
+import { setMemberLimit } from "../../../members/member-limits.js";
 import { MESSAGES_AUTH } from "../../../messages.js";
 import { verifyPassword } from "../../../users/passwords.js";
 import { activityOf, mintToken } from "../../__tests__/harness.js";
@@ -198,5 +199,24 @@ describe("add, rules", () => {
     for (let i = 0; i < 30; i++) expect((await look(token)).statusCode).toBe(200);
     expect((await look(token)).statusCode).toBe(429);
     expect((await look()).statusCode).toBe(200);
+  });
+});
+
+describe.each(entries)("the app's member limit as $name", ({ name, post }) => {
+  it("refuses a person with a role past the limit and creates nothing", async () => {
+    const app = await seedApp(h.db, { name: "Terbatas" });
+    await enableApp(h.db, h.orgA.id, app.id);
+    const limited = await seedRole(h.db, app.id, "Kasir");
+    await setMemberLimit(h.db, h.orgA.id, app.id, { maxMembers: 0, upgradeHint: null });
+    const email = `limit-${name.replace(" ", "-")}@example.com`;
+    const before = await userCount();
+    const res = await post("/members/add", fresh(email, { roleIds: [limited.id] }));
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({
+      message: "Batas 0 staf untuk aplikasi Terbatas sudah tercapai.",
+      data: { reason: "member_limit" },
+    });
+    expect(await userCount()).toBe(before);
+    expect((await post("/members/add", fresh(email))).statusCode).toBe(200);
   });
 });

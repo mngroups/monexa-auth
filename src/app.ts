@@ -34,7 +34,9 @@ import { interactionAssets } from "./oidc/interactions/assets.js";
 import { interactionRoutes } from "./oidc/interactions/routes.js";
 import { mountProvider, OIDC_PREFIX } from "./oidc/mount.js";
 import { createProvider } from "./oidc/provider.js";
-import { serviceRoutes } from "./service/provision.routes.js";
+import { appMemberRoutes } from "./service/app-members.routes.js";
+import { memberLimitRoutes } from "./service/member-limit.routes.js";
+import { SERVICE_PREFIX, serviceRoutes } from "./service/provision.routes.js";
 
 /** App copy that complements the kit's `MESSAGES`. */
 export const MESSAGES_APP = {
@@ -60,6 +62,15 @@ const PROBE_ROUTES = new Set(["/health", "/ready"]);
 /** Keyed by client IP (real only with TRUST_PROXY behind a proxy). */
 function rateLimitKey(request: FastifyRequest): string {
   return `ip:${request.ip}`;
+}
+
+/**
+ * Service routes also count per organization: an app's server calls for all its organizations
+ * from one IP, so a busy one (or that app's other calls) must not use up the others' share.
+ */
+function serviceRateLimitKey(request: FastifyRequest): string {
+  const { orgId } = request.params as { orgId?: string };
+  return `service:${request.ip}:${orgId?.toLowerCase() ?? ""}`;
 }
 
 /**
@@ -114,6 +125,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
         },
       };
     }
+    if (route.url.startsWith(`${SERVICE_PREFIX}/`)) {
+      route.config = {
+        ...route.config,
+        rateLimit: {
+          max: env.RATE_LIMIT_MAX,
+          timeWindow: "1 minute",
+          keyGenerator: serviceRateLimitKey,
+        },
+      };
+    }
     // Probes must never be throttled: a 429 on /ready takes the instance out of rotation.
     if (PROBE_ROUTES.has(route.url)) route.config = { ...route.config, rateLimit: false };
     // App backends call the provider from one server IP for all their users, so a per-IP
@@ -148,6 +169,8 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   if (env.CRON_SECRET) await app.register(cronRoutes, { db: opts.db, secret: env.CRON_SECRET });
   await app.register(orgAdminRoutes, { db: opts.db, env });
   await app.register(serviceRoutes, { db: opts.db, env });
+  await app.register(memberLimitRoutes, { db: opts.db, env });
+  await app.register(appMemberRoutes, { db: opts.db, env });
   if (env.ADMIN_CLIENT_SECRET) {
     await adminClientAuth(app, { env, clientSecret: env.ADMIN_CLIENT_SECRET });
   }

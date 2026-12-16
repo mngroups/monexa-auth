@@ -1,5 +1,6 @@
 import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
+import { withMemberLimits } from "../../members/member-limits.js";
 import { MESSAGES_AUTH } from "../../messages.js";
 import { type Actor, audit } from "../platform/common.js";
 import { deleteEnabledAppRoles } from "./members.repository.js";
@@ -15,12 +16,12 @@ export function setMemberRoles(
   roleIds: string[]
 ) {
   return db.transaction(async (tx) => {
-    await applyMemberRoles(tx, actor, orgId, userId, roleIds);
+    await withMemberLimits(tx, orgId, () => applyMemberRoles(tx, actor, orgId, userId, roleIds));
     return memberView(tx, orgId, userId);
   });
 }
 
-/** `setMemberRoles` inside the caller's transaction. */
+/** `setMemberRoles` inside the caller's transaction, which checks the member limits itself. */
 export async function applyMemberRoles(
   tx: Db,
   actor: Actor,

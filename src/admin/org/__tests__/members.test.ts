@@ -9,9 +9,10 @@ import {
   seedUser,
 } from "../../../__tests__/fixtures.js";
 import { memberRoles, memberships, oidcStore, orgApps } from "../../../db/schema/index.js";
+import { setMemberLimit } from "../../../members/member-limits.js";
 import { MESSAGES_AUTH } from "../../../messages.js";
 import { verifyPassword } from "../../../users/passwords.js";
-import { activityOf, allActivity, MISSING_ID } from "../../__tests__/harness.js";
+import { activityOf, allActivity, MISSING_ID, mintToken } from "../../__tests__/harness.js";
 import { bootOrg, type OrgHarness } from "./harness.js";
 
 let h: OrgHarness;
@@ -381,5 +382,32 @@ describe("self and platform-admin protection", () => {
       1
     );
     expect((await allActivity(h.db)).length).toBe(before);
+  });
+});
+
+describe("the app's member limit", () => {
+  it("refuses bringing back a member past it, also for a platform admin", async () => {
+    const app = await seedApp(h.db, { name: "Terbatas" });
+    await enableApp(h.db, h.orgA.id, app.id);
+    const role = await seedRole(h.db, app.id, "Kasir");
+    const user = await seedUser(h.db);
+    await addMember(h.db, user.id, h.orgA.id, false);
+    await assignRole(h.db, user.id, h.orgA.id, role.id);
+    await setMemberLimit(h.db, h.orgA.id, app.id, { maxMembers: 0, upgradeHint: null });
+    const platform = await mintToken(h.env, { sub: h.user.id, orgId: h.orgB.id });
+    const calls = [
+      await h.call("POST", `/members/${user.id}/activate`),
+      await h.app.inject({
+        method: "POST",
+        url: `/api/admin/platform/orgs/${h.orgA.id}/members/${user.id}/activate`,
+        headers: { authorization: `Bearer ${platform}` },
+      }),
+    ];
+    for (const res of calls) {
+      expect(res.statusCode).toBe(403);
+      expect(res.json().data).toEqual({ reason: "member_limit" });
+    }
+    const [row] = await h.db.select().from(memberships).where(eq(memberships.userId, user.id));
+    expect(row?.isActive).toBe(false);
   });
 });
