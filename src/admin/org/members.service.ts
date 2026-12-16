@@ -138,8 +138,9 @@ export function setMemberActive(
 }
 
 /**
- * Only when the org is the user's whole footprint: a user who is also in another org, or who is a
- * platform admin, can be reset only by a platform admin. Never your own password (that is
+ * An org admin may do this only for an account created in their org that is in no other org and is
+ * not a platform admin: whoever sets the password controls the account, so adding an existing
+ * account by email must not be enough. Everyone else is reset by a platform admin. Never your own password (that is
  * `/account/password`). Ends every grant and session of the user.
  */
 export async function resetMemberPassword(
@@ -157,7 +158,9 @@ export async function resetMemberPassword(
     if (actor.userId === userId) throw new AppError(422, MESSAGES_AUTH.selfActionNotAllowed);
     const user = await repo.findUser(tx, userId);
     const orgAdminMayReset =
-      user && !user.isPlatformAdmin && !(await repo.belongsToOtherOrg(tx, orgId, userId));
+      user?.createdInOrgId === orgId &&
+      !user.isPlatformAdmin &&
+      !(await repo.belongsToOtherOrg(tx, orgId, userId));
     if (!actor.isPlatformAdmin && !orgAdminMayReset) {
       throw new AppError(403, MESSAGES_AUTH.resetNotAllowed);
     }

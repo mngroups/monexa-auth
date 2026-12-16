@@ -48,6 +48,7 @@ export async function insertUser(
     name: string;
     passwordHash: string;
     lastOrgId?: string;
+    createdInOrgId?: string;
   }
 ) {
   const [row] = await db

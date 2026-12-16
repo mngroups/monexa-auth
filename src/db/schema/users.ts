@@ -9,6 +9,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { organizations } from "./organizations.js";
 
 /** Case-insensitive text (needs `CREATE EXTENSION citext`, done in the first migration). */
 export const citext = customType<{ data: string }>({
@@ -30,6 +31,13 @@ export const users = pgTable(
     failedLogins: integer("failed_logins").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     lastOrgId: uuid("last_org_id"),
+    /**
+     * The org whose admin or app created this account: only that org's admins may reset its
+     * password. Null for an account created on the platform, or before this was recorded.
+     */
+    createdInOrgId: uuid("created_in_org_id").references(() => organizations.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

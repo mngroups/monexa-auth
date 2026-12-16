@@ -171,7 +171,12 @@ describe("POST /api/service/orgs/:orgId/members/provision", () => {
     expect(data.temporary_password).toHaveLength(16);
 
     const [user] = await db.select().from(users).where(eq(users.id, data.user_id));
-    expect(user).toMatchObject({ mustChangePassword: true, username: null, lastOrgId: org.id });
+    expect(user).toMatchObject({
+      mustChangePassword: true,
+      username: null,
+      lastOrgId: org.id,
+      createdInOrgId: org.id,
+    });
     expect(await verifyPassword(user?.passwordHash as string, data.temporary_password)).toBe(true);
     const member = await db.select().from(memberships).where(eq(memberships.userId, data.user_id));
     expect(member).toMatchObject([{ orgId: org.id, isActive: true }]);
