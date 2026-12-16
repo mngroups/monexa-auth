@@ -29,7 +29,7 @@ export const MESSAGES_AUTH = {
   roleNotFound: "Role tidak ditemukan",
   userNotFound: "User tidak ditemukan",
   permissionNotFound: "Permission tidak ditemukan di katalog aplikasi",
-  orgSlugTaken: "Slug organisasi sudah dipakai",
+  orgSlugTaken: "Kode organisasi sudah dipakai",
   clientIdTaken: "Client ID sudah dipakai",
   permissionTaken: "Permission sudah ada di katalog aplikasi",
   roleNameTaken: "Nama role sudah dipakai di aplikasi ini",
