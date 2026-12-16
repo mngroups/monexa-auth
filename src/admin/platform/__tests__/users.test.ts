@@ -26,6 +26,26 @@ beforeAll(async () => {
 afterAll(async () => h.close());
 
 describe("users", () => {
+  it("lists each user's organizations by name with the membership's state", async () => {
+    const user = await seedUser(h.db, { email: "multi@example.com" });
+    const b = await seedOrg(h.db, { name: "B Org" });
+    const a = await seedOrg(h.db, { name: "A Org" });
+    await addMember(h.db, user.id, b.id);
+    await addMember(h.db, user.id, a.id, false);
+    await seedUser(h.db, { email: "lonely@example.com" });
+    const orgsOf = async (q: string) =>
+      (await h.call("GET", `/users?q=${q}`)).json().data.items[0].orgs;
+    const expected = [
+      { id: a.id, name: "A Org", isActive: false },
+      { id: b.id, name: "B Org", isActive: true },
+    ];
+    expect(await orgsOf("multi@")).toEqual(expected);
+    expect(await orgsOf("lonely@")).toEqual([]);
+    expect((await h.call("POST", `/users/${user.id}/deactivate`)).json().data.orgs).toEqual(
+      expected
+    );
+  });
+
   it("creates a user with a temporary password and must_change_password, never exposing it", async () => {
     const res = await h.call("POST", "/users", {
       email: "New.Person@example.com",

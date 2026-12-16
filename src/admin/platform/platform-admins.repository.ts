@@ -1,6 +1,6 @@
-import { asc, count, eq, ilike, or } from "drizzle-orm";
+import { asc, count, eq, ilike, inArray, or } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { apps, type UserRow, users } from "../../db/schema/index.js";
+import { apps, memberships, organizations, type UserRow, users } from "../../db/schema/index.js";
 import { containsPattern, type PageQuery, paging } from "./common.js";
 
 export async function listUsers(db: Db, q: PageQuery & { q?: string }) {
@@ -17,6 +17,27 @@ export async function listUsers(db: Db, q: PageQuery & { q?: string }) {
     .offset(paging(q).offset);
   const [row] = await db.select({ total: count() }).from(users).where(where);
   return { items, total: row?.total ?? 0 };
+}
+
+export type UserOrg = { id: string; name: string; isActive: boolean };
+
+/** The organizations of these users by name; `isActive` is the membership's. */
+export async function orgsOfUsers(db: Db, userIds: string[]): Promise<Map<string, UserOrg[]>> {
+  const byUser = new Map<string, UserOrg[]>(userIds.map((id) => [id, []]));
+  if (userIds.length === 0) return byUser;
+  const rows = await db
+    .select({
+      userId: memberships.userId,
+      id: organizations.id,
+      name: organizations.name,
+      isActive: memberships.isActive,
+    })
+    .from(memberships)
+    .innerJoin(organizations, eq(organizations.id, memberships.orgId))
+    .where(inArray(memberships.userId, userIds))
+    .orderBy(asc(organizations.name), asc(organizations.id));
+  for (const { userId, ...org } of rows) byUser.get(userId)?.push(org);
+  return byUser;
 }
 
 export async function insertUser(

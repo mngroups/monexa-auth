@@ -1,6 +1,12 @@
-import { and, asc, count, eq, ilike, or } from "drizzle-orm";
+import { and, asc, count, eq, ilike, inArray, ne, or } from "drizzle-orm";
 import type { Db } from "../../db/client.js";
-import { apps, type OrganizationRow, orgApps, organizations } from "../../db/schema/index.js";
+import {
+  apps,
+  memberships,
+  type OrganizationRow,
+  orgApps,
+  organizations,
+} from "../../db/schema/index.js";
 import { containsPattern, type PageQuery, paging } from "./common.js";
 
 export async function listOrgs(db: Db, q: PageQuery & { q?: string }) {
@@ -19,6 +25,43 @@ export async function listOrgs(db: Db, q: PageQuery & { q?: string }) {
     .offset(paging(q).offset);
   const [row] = await db.select({ total: count() }).from(organizations).where(where);
   return { items, total: row?.total ?? 0 };
+}
+
+export type OrgCounts = { memberCount: number; enabledAppCount: number };
+
+/**
+ * Memberships (inactive ones too) and usable apps per org: enabled for it and active, without
+ * the admin app, which alone gives members nothing to work in.
+ */
+export async function orgCounts(
+  db: Db,
+  orgIds: string[],
+  adminClientId: string
+): Promise<Map<string, OrgCounts>> {
+  const counts = new Map(orgIds.map((id) => [id, { memberCount: 0, enabledAppCount: 0 }]));
+  if (orgIds.length === 0) return counts;
+  const members = await db
+    .select({ orgId: memberships.orgId, total: count() })
+    .from(memberships)
+    .where(inArray(memberships.orgId, orgIds))
+    .groupBy(memberships.orgId);
+  const enabled = await db
+    .select({ orgId: orgApps.orgId, total: count() })
+    .from(orgApps)
+    .innerJoin(apps, eq(apps.id, orgApps.appId))
+    .where(
+      and(inArray(orgApps.orgId, orgIds), eq(apps.isActive, true), ne(apps.clientId, adminClientId))
+    )
+    .groupBy(orgApps.orgId);
+  for (const { orgId, total } of members) {
+    const entry = counts.get(orgId);
+    if (entry) entry.memberCount = total;
+  }
+  for (const { orgId, total } of enabled) {
+    const entry = counts.get(orgId);
+    if (entry) entry.enabledAppCount = total;
+  }
+  return counts;
 }
 
 export async function findOrg(db: Db, id: string): Promise<OrganizationRow | undefined> {

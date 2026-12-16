@@ -24,6 +24,7 @@ const userSchema = z.object({
   isPlatformAdmin: z.boolean(),
   mustChangePassword: z.boolean(),
   createdAt: isoDate,
+  orgs: z.array(z.object({ id: z.string(), name: z.string(), isActive: z.boolean() })),
 });
 
 export async function platformAdminRoutes(app: FastifyInstance, { db, env }: { db: Db; env: Env }) {
