@@ -112,6 +112,15 @@ An app may cap how many people of an org use it, with a token of scope `members:
 
 It counts active members holding at least one role of that app. Whatever would raise the count past the limit (adding a person, giving a first role, reactivating, provisioning) answers 403 with reason `member_limit`, for platform admins too. Lowering a limit takes nobody's access away.
 
+### Members managed from inside an app
+
+With a token of scope `members:manage`, an app's own managers run its members without opening the admin UI. Under `/api/service/orgs/:orgId`: `GET /members`, `GET /roles`, `POST /members` (add by email), `PUT /members/:userId/roles`, and `POST /members/:userId/{deactivate,activate,remove,reset-password}`.
+
+- Only the calling app's roles are shown or changed. Suspending or removing someone leaves their other apps alone; the membership goes only when no app of the org uses it any more.
+- Every change names `actor_user_id`. They must use the app in that org themselves (or be a platform admin) and cannot change their own access. **The calling app must check that they may manage members**, and must take the id from its own verified session, never from user input.
+- A password can be reset only for an account created in the org that no other org and no other app uses.
+- Temporary passwords are returned once. Each change writes a `service.member.*` activity row with the actor.
+
 ### Registering permissions for an intake workflow
 
 Permissions are free-form catalog strings. An app that needs a "Marketing" role registers `project.intake:manage` and `project.intake:approve` in its permission catalog (admin UI, or `POST /api/admin/platform/apps/:id/permissions`), then creates a role holding them, and a `Client` role (the one provisioning assigns) with whatever clients may do.

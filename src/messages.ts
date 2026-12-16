@@ -48,6 +48,11 @@ export const MESSAGES_AUTH = {
   roleAssignNeeded: "Anda tidak punya izin untuk mengatur akses anggota",
   memberLimit: (max: number, app: string, hint: string | null) =>
     `Batas ${max} staf untuk aplikasi ${app} sudah tercapai.${hint ? ` ${hint}` : ""}`,
+  memberUsesApp: "Orang ini sudah punya akses ke aplikasi ini",
+  memberSuspended: "Akses orang ini sedang dinonaktifkan. Aktifkan kembali dari daftar staf.",
+  actorNotAllowed: "Anda tidak punya akses untuk mengatur anggota aplikasi ini",
+  appResetNotAllowed:
+    "Password akun ini tidak bisa direset dari sini karena akunnya juga dipakai di tempat lain",
   memberExists: "User sudah menjadi anggota organisasi ini",
   roleAppNotEnabled: "Aplikasi dari peran ini belum diaktifkan untuk organisasi",
   permissionsNotInCatalog: "Sebagian permission tidak ada di katalog aplikasi",

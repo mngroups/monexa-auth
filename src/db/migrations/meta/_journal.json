@@ -57,6 +57,13 @@
       "when": 1797405115854,
       "tag": "0007_org_app_member_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797405413662,
+      "tag": "0008_org_app_suspended_members",
+      "breakpoints": true
     }
   ]
 }
