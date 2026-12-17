@@ -35,7 +35,7 @@ export const MESSAGES_AUTH = {
   roleNameTaken: "Nama peran sudah dipakai di aplikasi ini",
   emailTaken: "Email atau username sudah dipakai",
   platformPermissionReserved:
-    "Permission platform:* hanya boleh ada di aplikasi admin dan tidak bisa diberikan lewat peran",
+    "Permission platform tidak bisa diberikan lewat peran, dan platform:* hanya boleh ada di aplikasi admin",
   selfActionNotAllowed: "Anda tidak dapat mengubah akses, peran, atau keanggotaan Anda sendiri",
   platformAdminProtected: "Admin platform tidak dapat diubah oleh admin organisasi",
   appNotEnabledForOrg: "Aplikasi ini belum diaktifkan untuk organisasi tersebut",

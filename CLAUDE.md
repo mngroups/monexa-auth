@@ -19,7 +19,7 @@ Fastify 5 backend on `@mono/server-kit` (read its README for the plugin options)
 - New features follow `src/admin/platform/*` (the examples feature was removed): routes → service → repository.
   - Services never import Fastify. Repositories hold queries only. A test enforces this.
 - Every org-scoped admin route acts on `request.admin.orgId` only, never on an org id from the body or path.
-- Org admins can't act on themselves or on platform admins. `platform:*` permissions are never granted through roles.
+- Org admins can't act on themselves or on platform admins. `platform:*` and `platform.x:*` permissions are never granted through roles: platform admins get `platform:all` on the admin app, and on other apps the `platform.x:*` in that app's catalog, where they are members.
 - Never log secrets (passwords, hashes, tokens, client secrets, codes) or identifiers of unknown users.
 - `oidc-provider` is pinned to `~9.15.1`: the org id is persisted through `Grant.IN_PAYLOAD`, an internal. Re-check `src/oidc/provider.ts` and the org tests before bumping it.
 - Expired `oidc_store` rows are removed from cron only, never from request handling: `pnpm auth:cleanup` / `node dist/cli/cleanup.js` (Docker), or Vercel Cron calling `GET /api/cron/cleanup` with `CRON_SECRET`.

@@ -2,7 +2,7 @@ import { AppError } from "@mono/server-kit";
 import type { Db } from "../../db/client.js";
 import type { Env } from "../../env.js";
 import { MESSAGES_AUTH } from "../../messages.js";
-import { isPlatformPermission } from "../../permissions.js";
+import { isAppOperatorPermission, isPlatformPermission } from "../../permissions.js";
 import { findApp } from "./apps.repository.js";
 import { type Actor, audit, orConflict } from "./common.js";
 import * as repo from "./permissions.repository.js";
@@ -20,7 +20,7 @@ export async function listPermissions(db: Db, appId: string) {
   return repo.listPermissions(db, appId);
 }
 
-/** `platform:*` belongs only to the admin app's catalog. */
+/** `platform:*` belongs only to the admin app's catalog; `platform.x:*` may be in any. */
 export function addPermission(
   db: Db,
   env: Env,
@@ -31,7 +31,9 @@ export function addPermission(
   return orConflict(MESSAGES_AUTH.permissionTaken, () =>
     db.transaction(async (tx) => {
       const app = await requireApp(tx, appId);
-      if (isPlatformPermission(input.permission) && app.clientId !== env.ADMIN_CLIENT_ID) {
+      const reserved =
+        isPlatformPermission(input.permission) && !isAppOperatorPermission(input.permission);
+      if (reserved && app.clientId !== env.ADMIN_CLIENT_ID) {
         throw new AppError(422, MESSAGES_AUTH.platformPermissionReserved);
       }
       const row = await repo.insertPermission(tx, { appId, ...input });

@@ -174,6 +174,18 @@ describe("app permissions", () => {
     expect(removed[0]?.metadata).toEqual({ appId: app.id, permission: "invoice.item:view" });
   });
 
+  it("allows platform.x:* on any app's catalog, but never on its roles", async () => {
+    const plain = await seedApp(h.db);
+    const permission = "platform.shop:manage";
+    const added = await h.call("POST", `/apps/${plain.id}/permissions`, { permission });
+    expect(added.statusCode).toBe(200);
+    const role = await h.call("POST", `/apps/${plain.id}/roles`, {
+      name: "sneaky",
+      permissions: [permission],
+    });
+    expect(role.statusCode).toBe(422);
+  });
+
   it("allows platform:* only on the admin app", async () => {
     const plain = await seedApp(h.db);
     const res = await h.call("POST", `/apps/${plain.id}/permissions`, {

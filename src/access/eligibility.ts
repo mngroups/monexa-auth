@@ -7,6 +7,15 @@ export interface AccessOptions {
   adminClientId: string;
 }
 
+export async function isPlatformAdmin(db: Db, userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ one: sql<number>`1` })
+    .from(users)
+    .where(and(eq(users.id, userId), eq(users.isPlatformAdmin, true)))
+    .limit(1);
+  return rows.length > 0;
+}
+
 /** True when the user is a platform admin and `appId` is the admin app. */
 export async function isPlatformAdminOnAdminApp(
   db: Db,
