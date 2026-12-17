@@ -1,8 +1,13 @@
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { appPermissions, memberRoles, rolePermissions, roles } from "../db/schema/index.js";
-import { isPlatformPermission } from "../permissions.js";
-import { type AccessOptions, eligibleOrgs, isPlatformAdminOnAdminApp } from "./eligibility.js";
+import { isAppOperatorPermission, isPlatformPermission } from "../permissions.js";
+import {
+  type AccessOptions,
+  eligibleOrgs,
+  isPlatformAdmin,
+  isPlatformAdminOnAdminApp,
+} from "./eligibility.js";
 
 export type AccessResult =
   | { ok: true; org: { id: string; name: string; slug: string }; permissions: string[] }
@@ -11,7 +16,8 @@ export type AccessResult =
 /**
  * Chooses the org (explicit, else last used, else first eligible) and computes the token
  * permissions: role permissions for this app and org, limited to the app's catalog.
- * `platform:*` / `platform.x:*` from roles are dropped; `platform:all` is added only for platform admins on the admin app.
+ * `platform:*` / `platform.x:*` from roles are dropped. Platform admins get `platform:all` on the
+ * admin app, and on any other app only the `platform.x:*` its catalog lists.
  */
 export async function resolveAccess(
   db: Db,
@@ -51,6 +57,19 @@ export async function resolveAccess(
     .where(and(eq(memberRoles.userId, p.userId), eq(memberRoles.orgId, org.id)));
 
   const permissions = rows.map((r) => r.permission).filter((s) => !isPlatformPermission(s));
-  if (await isPlatformAdminOnAdminApp(db, p.userId, p.appId, p)) permissions.push("platform:all");
+  if (await isPlatformAdminOnAdminApp(db, p.userId, p.appId, p)) {
+    permissions.push("platform:all");
+  } else if (await isPlatformAdmin(db, p.userId)) {
+    permissions.push(...(await operatorPermissions(db, p.appId)));
+  }
   return { ok: true, org, permissions: permissions.sort() };
+}
+
+/** The operator permissions (`platform.x:*`) in an app's catalog. */
+async function operatorPermissions(db: Db, appId: string): Promise<string[]> {
+  const rows = await db
+    .select({ permission: appPermissions.permission })
+    .from(appPermissions)
+    .where(eq(appPermissions.appId, appId));
+  return rows.map((r) => r.permission).filter(isAppOperatorPermission);
 }

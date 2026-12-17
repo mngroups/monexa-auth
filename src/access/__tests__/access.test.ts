@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createTestDb } from "../../__tests__/db.js";
 import {
@@ -10,6 +11,7 @@ import {
   seedUser,
 } from "../../__tests__/fixtures.js";
 import type { Db } from "../../db/client.js";
+import { users } from "../../db/schema/index.js";
 import { eligibleOrgs } from "../eligibility.js";
 import { resolveAccess } from "../permissions.js";
 
@@ -131,6 +133,61 @@ describe("resolveAccess", () => {
     await enableApp(db, org.id, notAdminApp.id);
     const res = await resolveAccess(db, { userId: user.id, appId: notAdminApp.id, adminClientId });
     expect(res).toMatchObject({ ok: true, permissions: [] });
+  });
+
+  describe("operator permissions (platform.x:*) in another app's catalog", () => {
+    async function operatorWorld(isPlatformAdmin: boolean) {
+      const app = await seedApp(db, {}, [
+        "a:read",
+        "platform.shop:manage",
+        "platform.billing:manage",
+        "platform:all",
+      ]);
+      const user = await seedUser(db, { isPlatformAdmin });
+      const org = await seedOrg(db);
+      await enableApp(db, org.id, app.id);
+      const access = () => resolveAccess(db, { userId: user.id, appId: app.id, adminClientId });
+      return { app, user, org, access };
+    }
+
+    it("gives a platform admin who is a member the catalogued ones, never platform:all", async () => {
+      const { app, user, org, access } = await operatorWorld(true);
+      await addMember(db, user.id, org.id);
+      const role = await seedRole(db, app.id, "reader", ["a:read"]);
+      await assignRole(db, user.id, org.id, role.id);
+      expect(await access()).toMatchObject({
+        ok: true,
+        permissions: ["a:read", "platform.billing:manage", "platform.shop:manage"],
+      });
+    });
+
+    it("gives a plain member none of them", async () => {
+      const { user, org, access } = await operatorWorld(false);
+      await addMember(db, user.id, org.id);
+      expect(await access()).toMatchObject({ ok: true, permissions: [] });
+    });
+
+    it("still refuses a platform admin who is not a member", async () => {
+      const { access } = await operatorWorld(true);
+      expect(await access()).toEqual({ ok: false, reason: "no_app_access" });
+    });
+
+    it("drops them as soon as platform admin is revoked", async () => {
+      const { user, org, access } = await operatorWorld(true);
+      await addMember(db, user.id, org.id);
+      await db.update(users).set({ isPlatformAdmin: false }).where(eq(users.id, user.id));
+      expect(await access()).toMatchObject({ ok: true, permissions: [] });
+    });
+
+    it("never takes another app's operator permissions", async () => {
+      const { user, org } = await operatorWorld(true);
+      await addMember(db, user.id, org.id);
+      const plain = await seedApp(db, {}, ["a:read"]);
+      await enableApp(db, org.id, plain.id);
+      expect(
+        await resolveAccess(db, { userId: user.id, appId: plain.id, adminClientId })
+      ).toMatchObject({ ok: true, permissions: [] });
+    });
   });
 
   it("rejects an ineligible explicit org", async () => {
