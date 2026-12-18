@@ -753,7 +753,7 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect((await codeFrom(fresh, ok, again.state)).length).toBeGreaterThan(0);
   });
 
-  it("returns to the login form for an app the user cannot use, and another account can sign in", async () => {
+  it("offers another account for an app the user cannot use, and another account can sign in", async () => {
     const { user, kit, orgA } = await scenario();
     const outsider = await seedUser(db, { passwordHash });
     const b = new Browser();
@@ -763,7 +763,7 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect(res.headers.get("location")).toBeNull();
     const html = await res.text();
     expect(html).toContain(MESSAGES_AUTH.noAppAccessSwitch);
-    expect(html).toContain('name="step" value="login"');
+    expect(html).toContain('value="other-account"');
     expect((await b.post(next, login(next, user.email))).status).toBe(200);
     const ok = await b.post(next, { uid: uidOf(next), step: "select-org", org_id: orgA.id });
     expect((await codeFrom(b, ok, state)).length).toBeGreaterThan(0);
@@ -1322,7 +1322,9 @@ describe("apps on different accounts in one browser", () => {
     const html = await page.text();
     expect(html).toContain(s.other.email);
     expect(html).toContain(app.name);
-    expect(html).toContain('name="step" value="login"');
+    expect(html).toContain('value="other-account"');
+    // The app has no previous account in this browser: nothing to offer but another one.
+    expect(html).not.toContain('value="previous-account"');
 
     const typed = await s.b.post(at.next, login(at.next, s.user.email));
     expect(typed.status).toBe(403);
@@ -1330,6 +1332,84 @@ describe("apps on different accounts in one browser", () => {
     // Nothing else changed.
     expect((await refresh(s.kit, s.tokensA.refresh_token)).statusCode).toBe(200);
     expect((await refresh(s.kitB, s.otherTokensB.refresh_token)).statusCode).toBe(200);
+  });
+
+  describe("when the browser's account can't use the app", () => {
+    // The browser is on Sari, who left org A; the app was last signed in with the first user.
+    const noAccess = async () => {
+      const s = await twoAccounts();
+      // Unique per test: the database is shared by the whole file.
+      const username = `budi-${s.user.id.slice(0, 8)}`;
+      await db.update(users).set({ username }).where(eq(users.id, s.user.id));
+      await db.delete(memberships).where(eq(memberships.userId, s.other.id));
+      return { ...s, username };
+    };
+
+    it("offers the app's previous account and signs it in with its password", async () => {
+      const s = await noAccess();
+      const at = await authorize(s.b, s.kit);
+      const page = await s.b.get(at.next);
+      expect(page.status).toBe(403);
+      const html = await page.text();
+      expect(html).toContain(s.other.email);
+      expect(html).toContain(`Lanjutkan sebagai ${s.user.name}`);
+      expect(html).toContain(s.username);
+      expect(html).toContain('value="previous-account"');
+      expect(html).toContain('value="other-account"');
+
+      const form = await s.b.post(at.next, step(at.next, "previous-account"));
+      const prefilled = await form.text();
+      expect(prefilled).toContain('name="step" value="login"');
+      expect(prefilled).toContain(`value="${s.username}"`);
+
+      const res = await s.b.post(at.next, login(at.next, s.username));
+      const code = await codeThroughForms(s.b, res, at.state);
+      const tokens = await exchange(s.kit, code, at.verifier);
+      expect(decodeJwt(tokens.json().data.access_token)).toMatchObject({ sub: s.user.id });
+    });
+
+    it("shows the email when the previous account has no username", async () => {
+      const s = await noAccess();
+      await db.update(users).set({ username: null }).where(eq(users.id, s.user.id));
+      const at = await authorize(s.b, s.kit);
+      expect(await (await s.b.get(at.next)).text()).toContain(s.user.email);
+      const form = await s.b.post(at.next, step(at.next, "previous-account"));
+      expect(await form.text()).toContain(`value="${s.user.email}"`);
+    });
+
+    it("offers no deactivated previous account", async () => {
+      const s = await noAccess();
+      await db.update(users).set({ isActive: false }).where(eq(users.id, s.user.id));
+      const at = await authorize(s.b, s.kit);
+      const html = await (await s.b.get(at.next)).text();
+      expect(html).not.toContain('value="previous-account"');
+      expect(html).toContain('value="other-account"');
+      // Posting the step anyway only shows an empty login form.
+      const form = await (await s.b.post(at.next, step(at.next, "previous-account"))).text();
+      expect(form).toContain('name="step" value="login"');
+      expect(form).not.toContain(s.username);
+    });
+
+    it("offers no previous account that lost the app too", async () => {
+      const s = await noAccess();
+      await db.delete(memberships).where(eq(memberships.userId, s.user.id));
+      const at = await authorize(s.b, s.kit);
+      const html = await (await s.b.get(at.next)).text();
+      expect(html).not.toContain('value="previous-account"');
+      expect(html).not.toContain(s.username);
+    });
+
+    it("offers the other-account choice when a typed account has no access", async () => {
+      const s = await noAccess();
+      const at = await authorize(s.b, s.kit, { prompt: "login" });
+      const typed = await s.b.post(at.next, login(at.next, s.other.email));
+      expect(typed.status).toBe(403);
+      const html = await typed.text();
+      expect(html).toContain(MESSAGES_AUTH.noAppAccessSwitch);
+      expect(html).toContain('value="previous-account"');
+      const form = await s.b.post(at.next, step(at.next, "other-account"));
+      expect(await form.text()).toContain('name="step" value="login"');
+    });
   });
 
   it("logging out of one account keeps the other account's app and the central session", async () => {

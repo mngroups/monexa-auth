@@ -1,0 +1,15 @@
+<% layout("./layout", { title: it.m.noAccessTitle(it.appName), error: it.message, brand: it.brand, admin: it.admin, showcase: it.showcase }) %>
+<% if (it.previous) { %>
+<form method="post" action="/interaction/<%= it.uid %>">
+  <input type="hidden" name="uid" value="<%= it.uid %>">
+  <input type="hidden" name="step" value="previous-account">
+  <p class="note account-email"><%= it.previous.identifier %></p>
+  <button type="submit" data-busy="<%= it.m.submitting %>"><%= it.m.confirmAccountContinue(it.previous.name) %></button>
+</form>
+<% } %>
+<form method="post" action="/interaction/<%= it.uid %>">
+  <input type="hidden" name="uid" value="<%= it.uid %>">
+  <input type="hidden" name="step" value="other-account">
+  <button type="submit"<% if (it.previous) { %> class="secondary"<% } %>><%= it.m.noAccessOtherAccount %></button>
+</form>
+<p class="footer"><%= it.m.noAccessOtherApps %></p>

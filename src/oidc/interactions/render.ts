@@ -8,6 +8,7 @@ export type ViewName =
   | "select-org"
   | "change-password"
   | "confirm-account"
+  | "no-access"
   | "error"
   | "logout"
   | "logged-out";

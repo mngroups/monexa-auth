@@ -138,10 +138,13 @@ export async function showInteraction(
   if (sessionAccount) {
     const user = await activeUser(deps.db, sessionAccount);
     if (!user) return render(ctx, "login");
-    // Not a dead end: the login form, so another account can sign in to this app.
+    // Not a dead end: the app's previous account, or another one, can sign in instead.
     if ((await orgsOf(ctx, user.id)).length === 0) {
-      const error = MESSAGES_AUTH.noAppAccessCurrent(user.email, appName(client));
-      return render(ctx, "login", { error }, 403);
+      return noAccessPage(
+        ctx,
+        user.id,
+        MESSAGES_AUTH.noAppAccessCurrent(user.email, appName(client))
+      );
     }
     const next: FlowState = {
       accountId: user.id,
@@ -157,6 +160,25 @@ export async function showInteraction(
 }
 
 const appName = (client: Client) => client.clientName ?? client.clientId;
+
+/**
+ * The account this app was last signed in with in this browser, when it is not `currentId`
+ * and may still use the app. Only offered by name: signing it in still takes its password.
+ */
+async function previousAccount(ctx: Ctx, currentId: string | undefined) {
+  const id = ctx.previous?.accountId;
+  if (!id || id === currentId) return undefined;
+  const user = await activeUser(ctx.db, id);
+  if (!user || (await orgsOf(ctx, user.id)).length === 0) return undefined;
+  return user;
+}
+
+/** The account can't use the app: offer the app's previous account and any other one. */
+async function noAccessPage(ctx: Ctx, accountId: string, message: string): Promise<Outcome> {
+  const user = await previousAccount(ctx, accountId);
+  const previous = user ? { name: user.name, identifier: user.username ?? user.email } : undefined;
+  return render(ctx, "no-access", { message, previous, appName: appName(ctx.client) }, 403);
+}
 
 /** The page for the first thing the signed-in user still has to do. */
 async function continueFrom(ctx: Ctx, state: FlowState): Promise<Outcome> {
@@ -185,6 +207,10 @@ export async function submitInteraction(
 
   if (form.step === "login") return loginStep(ctx, form);
   if (form.step === "other-account") return render(ctx, "login");
+  if (form.step === "previous-account") {
+    const user = await previousAccount(ctx, state?.accountId);
+    return render(ctx, "login", user ? { identifier: user.username ?? user.email } : {});
+  }
   if (form.step === "continue-account" && state?.confirmAccount) {
     const confirmed: FlowState = { ...state, confirmAccount: false };
     await saveState(interaction, confirmed);
@@ -357,10 +383,10 @@ async function finish(ctx: Ctx, state: FlowState, orgId: string): Promise<Outcom
   });
   if (!access.ok) {
     if (state.passwordLogin) await logFailure(ctx, access.reason, user.id);
-    // Back to the login form, not a dead end: the browser may carry another app's session
-    // (e.g. an admin account), and signing in with a different account replaces it.
+    // Not a dead end: the browser may carry another app's session (e.g. an admin account),
+    // and signing in with the app's previous account, or any other, replaces it.
     if (access.reason === "no_app_access") {
-      return render(ctx, "login", { error: MESSAGES_AUTH.noAppAccessSwitch }, 403);
+      return noAccessPage(ctx, user.id, MESSAGES_AUTH.noAppAccessSwitch);
     }
     const orgs = await orgsOf(ctx, user.id);
     return pickerPage(ctx, state, orgs, MESSAGES_AUTH.orgNotEligible);
