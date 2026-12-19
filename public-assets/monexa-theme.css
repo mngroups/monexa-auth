@@ -343,7 +343,8 @@ fieldset {
   background: #c2410c;
 }
 
-button {
+button,
+a.button {
   height: 46px;
   margin-top: 4px;
   padding: 0 16px;
@@ -361,12 +362,20 @@ button {
     box-shadow 0.15s,
     filter 0.15s;
 }
-button:hover {
+a.button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+button:hover,
+a.button:hover {
   filter: brightness(1.05);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--brand) 34%, transparent);
   transform: translateY(-1px);
 }
-button:active {
+button:active,
+a.button:active {
   transform: translateY(0);
 }
 button.secondary {
@@ -662,15 +671,6 @@ button.secondary {
     translate: 0 -10px;
   }
 }
-.showcase-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: rgb(255 255 255 / 90%);
-}
 
 /* The form side. The showcase already carries the Monexa mark, so the card shows only an
    org's own logo or name (and the Admin Console caption). */
@@ -740,7 +740,6 @@ button[aria-busy="true"] {
     font-size: 24px;
   }
   .showcase-copy p,
-  .showcase-foot,
   .chips {
     display: none;
   }

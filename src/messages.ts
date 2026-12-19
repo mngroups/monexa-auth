@@ -77,7 +77,6 @@ export const MESSAGES_AUTH = {
   featureOneAccount: "Satu akun, semua aplikasi",
   featurePerOrg: "Akses per organisasi",
   featureSso: "Masuk aman (SSO)",
-  secureSignIn: "Masuk aman dengan Monexa",
   showPassword: "Tampilkan password",
   hidePassword: "Sembunyikan password",
   submitting: "Memproses…",
@@ -101,6 +100,9 @@ export const MESSAGES_AUTH = {
   csrfInvalid: "Permintaan tidak valid atau sudah kedaluwarsa, muat ulang halaman lalu coba lagi",
   interactionNotFound:
     "Sesi login tidak ditemukan atau sudah kedaluwarsa, silakan ulangi dari aplikasi",
+  interactionExpiredTitle: "Halaman login kedaluwarsa",
+  interactionRetry: (app: string) => `Masuk lagi ke ${app}`,
+  interactionBack: "Kembali",
   errorTitle: "Terjadi kesalahan",
   logoutTitle: "Sedang keluar",
   logoutSubmit: "Keluar",
