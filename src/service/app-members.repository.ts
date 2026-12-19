@@ -3,6 +3,7 @@ import type { Db } from "../db/client.js";
 import {
   memberRoles,
   memberships,
+  rolePermissions,
   roles,
   orgAppSuspendedMembers as suspended,
   users,
@@ -33,6 +34,21 @@ export function appRoles(db: Db, appId: string): Promise<AppRole[]> {
     .from(roles)
     .where(eq(roles.appId, appId))
     .orderBy(asc(roles.name), asc(roles.id));
+}
+
+/** Each role's permissions, for the given roles. */
+export async function permissionsOfRoles(
+  db: Db,
+  roleIds: string[]
+): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (roleIds.length === 0) return out;
+  const rows = await db
+    .select({ roleId: rolePermissions.roleId, permission: rolePermissions.permission })
+    .from(rolePermissions)
+    .where(inArray(rolePermissions.roleId, roleIds));
+  for (const r of rows) out.set(r.roleId, [...(out.get(r.roleId) ?? []), r.permission]);
+  return out;
 }
 
 /** People with a role of the app or suspended from it, by name; one person with `userId`. */

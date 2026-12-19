@@ -9507,6 +9507,12 @@
                               },
                               "can_reset_password": {
                                 "type": "boolean"
+                              },
+                              "permissions": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
                               }
                             },
                             "required": [
@@ -9515,7 +9521,8 @@
                               "email",
                               "roles",
                               "active",
-                              "can_reset_password"
+                              "can_reset_password",
+                              "permissions"
                             ],
                             "additionalProperties": false
                           }
