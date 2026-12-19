@@ -23,6 +23,8 @@ const memberSchema = z.object({
   active: z.boolean(),
   can_reset_password: z.boolean(),
 });
+/** The list also says what each person's roles allow (empty when they are not active). */
+const listedMemberSchema = memberSchema.extend({ permissions: z.array(z.string()) });
 const roleSchema = z.object({ id: z.string(), name: z.string(), description: z.string() });
 
 /** For answers that carry a password. */
@@ -52,7 +54,7 @@ export async function appMemberRoutes(app: FastifyInstance, { db, env }: { db: D
         ...meta,
         summary: "People who use the calling app in the org, or are suspended from it",
         params: orgParams,
-        response: { 200: envelopeSchema(z.object({ items: z.array(memberSchema) })) },
+        response: { 200: envelopeSchema(z.object({ items: z.array(listedMemberSchema) })) },
       },
     },
     async (request, reply) => {

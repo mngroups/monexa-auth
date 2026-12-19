@@ -109,9 +109,31 @@ describe("list", () => {
       name: both.name,
       email: both.email,
       roles: [{ id: s.ids.cashier, name: "Kasir" }],
+      permissions: [],
       active: true,
       can_reset_password: false,
     });
+  });
+
+  it("gives each active person the permissions of the app's roles they hold", async () => {
+    const s = await scenario();
+    const pm = await seedRole(h.db, s.app.id, "PM", ["project:manage", "project:view"]);
+    const sales = await seedRole(h.db, s.app.id, "Marketing", [
+      "project.intake:manage",
+      "project:view",
+    ]);
+    const foreign = await seedRole(h.db, s.other.id, "Asing", ["foreign:all"]);
+    const both = await s.person([pm.id, sales.id, foreign.id]);
+    const gone = await s.person([sales.id]);
+    expect((await s.act(gone, "deactivate")).statusCode).toBe(200);
+    const items = await s.list();
+    const of = (id: string) => items.find((m: { user_id: string }) => m.user_id === id);
+    expect(of(both.id).permissions).toEqual([
+      "project.intake:manage",
+      "project:manage",
+      "project:view",
+    ]);
+    expect(of(gone.id)).toMatchObject({ active: false, permissions: [] });
   });
 
   it("lists this app's roles", async () => {

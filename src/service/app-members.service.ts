@@ -75,10 +75,24 @@ async function viewOf(db: Db, s: AppScope, userId: string): Promise<AppMember> {
   return toView(await requireAppMember(db, s, userId), s.orgId, await repo.appRoles(db, s.appId));
 }
 
-export async function listAppMembers(db: Db, s: AppScope): Promise<AppMember[]> {
+/** A listed member also carries what their roles let them do, so the app can pick recipients. */
+export type ListedAppMember = AppMember & { permissions: string[] };
+
+export async function listAppMembers(db: Db, s: AppScope): Promise<ListedAppMember[]> {
   await requireOrgApp(db, s);
   const appRoles = await repo.appRoles(db, s.appId);
-  return (await repo.appMembers(db, s.orgId, s.appId)).map((m) => toView(m, s.orgId, appRoles));
+  const members = await repo.appMembers(db, s.orgId, s.appId);
+  const granted = await repo.permissionsOfRoles(db, [
+    ...new Set(members.flatMap((m) => m.roleIds)),
+  ]);
+  return members.map((m) => {
+    const view = toView(m, s.orgId, appRoles);
+    // Suspended or inactive people may do nothing; held roles of other apps never count.
+    const permissions = view.active
+      ? [...new Set(m.roleIds.flatMap((id) => granted.get(id) ?? []))].sort()
+      : [];
+    return { ...view, permissions };
+  });
 }
 
 export async function listAppRoles(db: Db, s: AppScope): Promise<repo.AppRole[]> {
