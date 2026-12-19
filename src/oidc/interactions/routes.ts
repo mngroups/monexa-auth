@@ -4,8 +4,8 @@ import { errors } from "oidc-provider";
 import { z } from "zod";
 import { resolveShowcase } from "../../branding/app-branding.service.js";
 import { resolveBrand } from "../../branding/resolve-brand.js";
-import { MESSAGES_AUTH } from "../../messages.js";
 import { appSignInCookie, readAppSignIns } from "../app-sign-ins.js";
+import { appReturnOf, lastAppCookie, readLastApp } from "../last-app-cookie.js";
 import { lastOrgCookie, readLastOrg } from "../last-org-cookie.js";
 import { allowFormRedirect } from "./csp.js";
 import { renderView } from "./render.js";
@@ -81,6 +81,9 @@ async function respond(
       remembered: admin ? undefined : { orgId: readLastOrg(request.headers.cookie), clientId },
     });
     const showcase = admin ? null : await resolveShowcase(deps.db, clientId);
+    // Remembered so that this page, once expired, can still link back to its app.
+    const secure = deps.env.OIDC_ISSUER.startsWith("https:");
+    reply.raw.appendHeader("set-cookie", lastAppCookie(clientId, { secure }));
     return sendHtml(
       reply,
       outcome.status,
@@ -108,16 +111,36 @@ async function respond(
   });
 }
 
-/** An expired or foreign interaction is a 400 page, never a provider stack trace. */
-async function guarded(reply: FastifyReply, run: () => Promise<unknown>) {
+/**
+ * An expired or foreign interaction is a 400 page, never a provider stack trace. The interaction
+ * is gone, so the page links back to the app whose sign-in page this browser showed last (which
+ * starts a fresh sign-in), or else offers the browser's back button.
+ */
+async function guarded(
+  deps: InteractionDeps,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  run: () => Promise<unknown>
+) {
   try {
     return await run();
   } catch (error) {
     if (error instanceof ForeignInteraction || error instanceof errors.SessionNotFound) {
+      const clientId = readLastApp(request.headers.cookie);
+      const [retry, showcase] = await Promise.all([
+        appReturnOf(deps.db, clientId).catch(() => null),
+        clientId && clientId !== deps.env.ADMIN_CLIENT_ID
+          ? resolveShowcase(deps.db, clientId).catch(() => null)
+          : null,
+      ]);
       return sendHtml(
         reply,
         400,
-        renderView("error", { message: MESSAGES_AUTH.interactionNotFound })
+        renderView("expired", {
+          retry,
+          showcase,
+          admin: clientId === deps.env.ADMIN_CLIENT_ID,
+        })
       );
     }
     throw error;
@@ -144,7 +167,7 @@ export async function interactionRoutes(app: FastifyInstance, deps: InteractionD
 
   // Not JSON API routes: browser pages, so no response schemas and no envelope.
   r.get(`${INTERACTION_PREFIX}/:uid`, { schema: { hide: true, params } }, (request, reply) =>
-    guarded(reply, async () => {
+    guarded(deps, request, reply, async () => {
       const interaction = await loadInteraction(deps, request, reply, request.params.uid);
       const outcome = await showInteraction(deps, interaction, audit(request), signInsOf(request));
       await respond(deps, request, reply, interaction, outcome);
@@ -155,7 +178,7 @@ export async function interactionRoutes(app: FastifyInstance, deps: InteractionD
     `${INTERACTION_PREFIX}/:uid`,
     { schema: { hide: true, params, body: form } },
     (request, reply) =>
-      guarded(reply, async () => {
+      guarded(deps, request, reply, async () => {
         const interaction = await loadInteraction(
           deps,
           request,

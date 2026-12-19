@@ -1,0 +1,7 @@
+<% layout("./layout", { title: it.m.interactionExpiredTitle, brand: it.brand, admin: it.admin, showcase: it.showcase }) %>
+<p class="note"><%= it.m.interactionNotFound %></p>
+<% if (it.retry) { %>
+<a class="button" href="<%= it.retry.url %>"><%= it.m.interactionRetry(it.retry.name) %></a>
+<% } else { %>
+<button type="button" class="secondary" data-history-back hidden><%= it.m.interactionBack %></button>
+<% } %>

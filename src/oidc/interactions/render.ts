@@ -10,6 +10,7 @@ export type ViewName =
   | "confirm-account"
   | "no-access"
   | "error"
+  | "expired"
   | "logout"
   | "logged-out";
 

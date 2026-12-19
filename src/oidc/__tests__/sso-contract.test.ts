@@ -935,6 +935,26 @@ describe("sso contract (kit auth plugin in sso mode → monexa-auth interactions
     expect(await (await b.get(two.next)).text()).toContain('name="new_password"');
   });
 
+  it("offers the way back to the app when the login page expired", async () => {
+    const { app, user, kit } = await scenario();
+    const b = new Browser();
+    const { next } = await authorize(b, kit);
+    expect((await b.get(next)).status).toBe(200);
+    await db.delete(oidcStore).where(eq(oidcStore.uid, uidOf(next)));
+    await db.delete(oidcStore).where(eq(oidcStore.id, uidOf(next)));
+    const res = await b.post(next, login(next, user.email));
+    expect(res.status).toBe(400);
+    const html = await res.text();
+    expect(html).toContain(MESSAGES_AUTH.interactionExpiredTitle);
+    expect(html).toContain(MESSAGES_AUTH.interactionNotFound);
+    expect(html).toContain('href="https://app.example.com/"');
+    expect(html).toContain(MESSAGES_AUTH.interactionRetry(app.name));
+    // A browser that never opened a login page here gets a back button instead.
+    const fresh = await (await new Browser().get(next)).text();
+    expect(fresh).toContain("data-history-back");
+    expect(fresh).not.toContain("https://app.example.com/");
+  });
+
   it("shows an error page when the app was deactivated during the interaction", async () => {
     const { app, user, kit } = await scenario();
     const b = new Browser();

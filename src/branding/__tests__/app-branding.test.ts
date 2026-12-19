@@ -255,6 +255,8 @@ describe("resolveShowcase and the sign-in layout", () => {
     expect(html).not.toContain("--sc-from");
     expect(html).toContain("Satu akun, semua aplikasi");
     expect(html).toContain("Masuk aman (SSO)");
+    // The secure sign-in claim appears once, as the chip, not again in the footers.
+    expect(html.match(/Masuk aman/g)).toHaveLength(1);
   });
 
   it("renders a branded showcase: copy, colours as hex, logo and preview URLs", async () => {
