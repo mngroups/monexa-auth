@@ -25,7 +25,13 @@ const memberSchema = z.object({
 });
 /** The list also says what each person's roles allow (empty when they are not active). */
 const listedMemberSchema = memberSchema.extend({ permissions: z.array(z.string()) });
-const roleSchema = z.object({ id: z.string(), name: z.string(), description: z.string() });
+const roleSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  /** Sorted ascending. */
+  permissions: z.array(z.string()),
+});
 
 /** For answers that carry a password. */
 const noStore = (reply: FastifyReply) =>
