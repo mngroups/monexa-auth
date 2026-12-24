@@ -140,9 +140,22 @@ describe("list", () => {
     const s = await scenario();
     const res = await s.call("GET", s.org.id, "/roles");
     expect(res.json().data.items).toEqual([
-      { id: s.ids.cashier, name: "Kasir", description: "" },
-      { id: s.ids.owner, name: "Pemilik", description: "" },
+      { id: s.ids.cashier, name: "Kasir", description: "", permissions: [] },
+      { id: s.ids.owner, name: "Pemilik", description: "", permissions: [] },
     ]);
+  });
+
+  it("roles list each role's permissions", async () => {
+    const s = await scenario();
+    const staff = await seedRole(h.db, s.app.id, "Admin Toko", [
+      "shop.staff:manage",
+      "shop.order:view",
+    ]);
+    const res = await s.call("GET", s.org.id, "/roles");
+    const item = res.json().data.items.find((r: { id: string }) => r.id === staff.id);
+    expect(item.permissions).toEqual(["shop.order:view", "shop.staff:manage"]);
+    const bare = res.json().data.items.find((r: { id: string }) => r.id === s.ids.cashier);
+    expect(bare.permissions).toEqual([]);
   });
 });
 

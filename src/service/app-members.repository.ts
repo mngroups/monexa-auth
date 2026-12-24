@@ -11,7 +11,7 @@ import {
 
 /** Queries for `/api/service/*` member management; every one is limited to one org and one app. */
 
-export type AppRole = { id: string; name: string; description: string };
+export type AppRole = { id: string; name: string; description: string; permissions: string[] };
 
 export type AppMemberRow = {
   userId: string;
@@ -28,12 +28,17 @@ export type AppMemberRow = {
   usedElsewhere: boolean;
 };
 
-export function appRoles(db: Db, appId: string): Promise<AppRole[]> {
-  return db
+export async function appRoles(db: Db, appId: string): Promise<AppRole[]> {
+  const rows = await db
     .select({ id: roles.id, name: roles.name, description: roles.description })
     .from(roles)
     .where(eq(roles.appId, appId))
     .orderBy(asc(roles.name), asc(roles.id));
+  const permissions = await permissionsOfRoles(
+    db,
+    rows.map((r) => r.id)
+  );
+  return rows.map((r) => ({ ...r, permissions: (permissions.get(r.id) ?? []).sort() }));
 }
 
 /** Each role's permissions, for the given roles. */
