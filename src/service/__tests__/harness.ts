@@ -55,7 +55,14 @@ export async function bootService(overrides: Record<string, string> = {}) {
         payload,
         headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
       });
-    return { app, call, token, tokenFor: (s: string) => tokenOf(app.clientId, secret, s) };
+    /** A GET on a service path that is not under one org, e.g. `/orgs`. */
+    const get = (path: string, bearer: string | null = token) =>
+      server.inject({
+        method: "GET",
+        url: `/api/service${path}`,
+        headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+      });
+    return { app, call, get, token, tokenFor: (s: string) => tokenOf(app.clientId, secret, s) };
   }
 
   const close = async () => {

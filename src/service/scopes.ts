@@ -3,6 +3,7 @@ export const SERVICE_SCOPES = {
   membersProvision: "members:provision",
   membersLimit: "members:limit",
   membersManage: "members:manage",
+  orgsRead: "orgs:read",
 } as const;
 
 /** Space-separated list, as a resource server declares its scopes. */
